@@ -5,20 +5,19 @@ import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let pollSeconds = 0.5
+    /// From the screen turning on until the password field accepts keys.
+    private static let wakeSeconds = 1.5
 
     private let log = Logger(subsystem: "com.defusername.unlatch.mac", category: "flow")
     private let link = PhoneLink()
     private let code = LinkCodeStore.loadOrCreate()
-    private var presence = Presence()
-    private var screenWokenAt = -Double.infinity
+    private var announced: Bool?
     private var timer: Timer?
     private var quitSignal: DispatchSourceSignal?
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
-
-    private var now: Double { ProcessInfo.processInfo.systemUptime }
 
     func applicationDidFinishLaunching(_: Notification) {
         log.notice("Started, link code \(self.code == nil ? "unavailable" : "loaded", privacy: .public)")
@@ -35,10 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.items.forEach { if $0.action != #selector(NSApplication.terminate) { $0.target = self } }
         statusItem.menu = menu
 
-        link.onOpen = { [weak self] in self?.presence.linkOpened() }
+        link.onOpen = { [weak self] in self?.announced = nil }
         link.onLine = { [weak self] in self?.received($0) }
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(screenWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
 
         showCodeOnFirstLaunch()
 
@@ -59,26 +56,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func poll() {
-        let now = self.now
-        // The key that wakes the screen may not be reported as a keypress, so count the wake too.
-        let lastKeyAt = max(now - MacState.secondsSinceKeypress(), screenWokenAt)
-        presence.observe(now: now, locked: MacState.isLocked())
         link.keepListening()
         statusItem.button?.appearsDisabled = !link.isOpen // Dimmed until the phone is connected.
-        guard link.isOpen else { return }
-        for message in presence.messages(now: now, lastKeyAt: lastKeyAt) {
-            log.notice("Told the phone: \(message, privacy: .public)")
-            link.send(message)
-        }
+        let locked = MacState.isLocked()
+        guard link.isOpen, announced != locked else { return }
+        announced = locked
+        let message = Wire.state(locked: locked)
+        log.notice("Told the phone: \(message, privacy: .public)")
+        link.send(message)
     }
 
-    /// Screens can wake by themselves, so only count it when a person touched something.
-    @objc private func screenWoke() {
-        if MacState.secondsSinceAnyInput() < 3 { screenWokenAt = now }
-    }
-
+    /// The phone got a fingerprint and is about to type: turn the screen on, then answer.
     private func received(_ line: String) {
-        guard let nonce = Wire.checkNonce(line), let code else { return }
+        guard let nonce = Wire.checkNonce(line) else { return }
+        let wait = MacState.isLocked() && MacState.isScreenOff() ? Self.wakeSeconds : 0
+        if MacState.isLocked() { MacState.wakeScreen() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.answer(nonce) }
+    }
+
+    private func answer(_ nonce: String) {
+        guard let code else { return }
         let locked = MacState.isLocked()
         log.notice("Phone asked; answered \(locked ? "locked" : "unlocked", privacy: .public)")
         link.send(Wire.reply(nonce: nonce, locked: locked, code: code))

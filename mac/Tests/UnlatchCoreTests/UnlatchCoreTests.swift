@@ -2,39 +2,6 @@ import XCTest
 @testable import UnlatchCore
 
 final class UnlatchCoreTests: XCTestCase {
-    private func locked(at t: Double) -> Presence {
-        var p = Presence()
-        p.observe(now: t, locked: true)
-        _ = p.messages(now: t, lastKeyAt: 0)
-        return p
-    }
-
-    func testKeypressOnLockedMacAsksOnce() {
-        var p = locked(at: 100)
-        XCTAssertEqual(p.messages(now: 110, lastKeyAt: 109.9), ["WANT"])
-        XCTAssertEqual(p.messages(now: 112, lastKeyAt: 109.95), [], "same keypress, small clock jitter")
-        XCTAssertEqual(p.messages(now: 113, lastKeyAt: 112.9), ["WANT"])
-    }
-
-    func testTheShortcutThatLocksTheMacIsIgnored() {
-        var p = locked(at: 100)
-        XCTAssertEqual(p.messages(now: 100.5, lastKeyAt: 100.2), [])
-        XCTAssertEqual(p.messages(now: 105, lastKeyAt: 101.4), [])
-    }
-
-    func testOldKeypressAndUnlockedMacNeverAsk() {
-        var p = locked(at: 100)
-        XCTAssertEqual(p.messages(now: 126, lastKeyAt: 110), [])
-        p.observe(now: 130, locked: false)
-        XCTAssertEqual(p.messages(now: 130, lastKeyAt: 129.9), ["STATE UNLOCKED"])
-    }
-
-    func testKeypressBeforeTheLinkOpensIsStillSent() {
-        var p = locked(at: 100)
-        p.linkOpened()
-        XCTAssertEqual(p.messages(now: 114, lastKeyAt: 110), ["STATE LOCKED", "WANT"])
-    }
-
     func testLinesSurviveChunking() {
         var b = LineBuffer()
         XCTAssertEqual(b.append(Data("CHE".utf8)), [])

@@ -2,7 +2,6 @@ import Foundation
 
 /// Text lines exchanged with the phone. Must match android/.../bluetooth/MacMessage.kt.
 public enum Wire {
-    public static let want = "WANT"
     public static func state(locked: Bool) -> String { "STATE \(word(locked))" }
     public static func reply(nonce: String, locked: Bool, code: String) -> String {
         "REPLY \(nonce) \(word(locked)) \(LinkCode.sign(nonce: nonce, locked: locked, code: code))"
