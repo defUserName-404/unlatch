@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         refresh()
     }
 
+    override fun unlockMac() = startActivity(Intent(this, PromptActivity::class.java))
     override fun turnBluetoothOn() = startSystemScreen.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
     override fun openBluetoothSettings() = startSystemScreen.launch(Intent(ACTION_BLUETOOTH_SETTINGS))
     private fun makeVisible() = startSystemScreen.launch(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE))

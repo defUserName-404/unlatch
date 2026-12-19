@@ -51,6 +51,7 @@ interface HomeActions {
     fun savePassword()
     fun showActivity()
     fun setEnabled(on: Boolean)
+    fun unlockMac()
     fun turnBluetoothOn()
     fun openBluetoothSettings()
 }
@@ -58,8 +59,9 @@ interface HomeActions {
 @Composable
 fun HomeScreen(setup: Setup, status: Status, actions: HomeActions) = Page {
     if (setup.complete) {
-        StatusPanel(status.title, status.detail, if (status == Status.READY) 3 else if (status == Status.OFF) 0 else 1) {
+        StatusPanel(status.title, status.detail, if (status == Status.READY || status == Status.LOCKED) 3 else if (status == Status.OFF) 0 else 1) {
             when (status) {
+                Status.LOCKED -> PanelButton("Unlock my Mac", actions::unlockMac)
                 Status.BLUETOOTH_OFF -> PanelButton("Turn on Bluetooth", actions::turnBluetoothOn)
                 Status.BLUETOOTH_STUCK -> PanelButton("Open Bluetooth settings", actions::openBluetoothSettings)
                 else -> Unit
@@ -75,7 +77,7 @@ fun HomeScreen(setup: Setup, status: Status, actions: HomeActions) = Page {
             Rule()
             Line("Mac password", "Saved. Tap to replace or delete", actions::savePassword)
             Rule()
-            Line("Link", "Linked to your Mac. Tap to link again", actions::enterCode)
+            Line("Link code", "Saved. Tap to scan a new one", actions::enterCode)
             Rule()
             Line("Activity", "What Unlatch did recently", actions::showActivity)
         }
