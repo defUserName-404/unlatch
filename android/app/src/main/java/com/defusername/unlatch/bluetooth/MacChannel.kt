@@ -1,0 +1,103 @@
+package com.defusername.unlatch.bluetooth
+
+import com.defusername.unlatch.EventLog
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothSocket
+import android.os.Handler
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Text lines to and from the Mac helper, over the encrypted link made by Bluetooth pairing.
+ * The phone calls the chosen computer and no other; see PhoneLink.swift for why the Mac cannot call.
+ */
+@SuppressLint("MissingPermission") // MainActivity starts the service only after permission is granted.
+class MacChannel(
+    private val adapter: BluetoothAdapter,
+    private val handler: Handler,
+    private val computer: () -> String?,
+    private val onLine: (String) -> Unit,
+    private val onChange: () -> Unit,
+) {
+    private val callNow = Semaphore(0)
+    @Volatile private var running = false
+    @Volatile private var mayCall = false
+    @Volatile private var socket: BluetoothSocket? = null
+    @Volatile private var open = false
+
+    val isConnected get() = open
+
+    fun start() {
+        running = true
+        thread(name = "mac-channel", isDaemon = true) {
+            var wait = RETRY_MIN_MS
+            while (running) {
+                val address = computer()
+                if (mayCall && address != null && callOnce(address)) wait = RETRY_MIN_MS
+                if (callNow.tryAcquire(wait, TimeUnit.MILLISECONDS)) {
+                    callNow.drainPermits()
+                    wait = RETRY_MIN_MS
+                } else {
+                    wait = (wait * 2).coerceAtMost(RETRY_MAX_MS)
+                }
+            }
+        }
+    }
+
+    /** Call only while the keyboard link is up: then the Mac is awake and near, so calling is cheap. */
+    fun setComputerNear(near: Boolean) {
+        mayCall = near
+        if (near) callNow.release()
+    }
+
+    fun stop() {
+        running = false
+        callNow.release()
+        close()
+    }
+
+    /** Drops a link to a computer that is no longer the chosen one. */
+    fun close() {
+        try { socket?.close() } catch (_: IOException) {}
+    }
+
+    fun send(line: String): Boolean = try {
+        if (open) socket?.outputStream?.write("$line\n".toByteArray())
+        open
+    } catch (_: IOException) {
+        false
+    }
+
+    /** Returns true if the helper answered, after that link has ended. */
+    private fun callOnce(address: String): Boolean {
+        var answered = false
+        try {
+            // The "secure" kind: Android requires a paired device and an encrypted link.
+            adapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(SERVICE).use {
+                socket = it
+                it.connect()
+                answered = true
+                open = true
+                handler.post { EventLog.add("Mac app connected"); onChange() }
+                it.inputStream.bufferedReader().forEachLine { line -> handler.post { onLine(line) } }
+            }
+        } catch (_: IOException) {
+            // The helper is not running, or the link dropped. The loop tries again.
+        } finally {
+            socket = null
+            open = false
+            if (answered) handler.post { EventLog.add("Mac app disconnected"); onChange() }
+        }
+        return answered
+    }
+
+    private companion object {
+        const val RETRY_MIN_MS = 3_000L
+        const val RETRY_MAX_MS = 60_000L
+        val SERVICE: UUID = UUID.fromString("B44E88F0-5B36-46DE-A641-AF11D3086608")
+    }
+}
