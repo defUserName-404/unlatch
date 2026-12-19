@@ -50,6 +50,7 @@ interface HomeActions {
     fun enterCode()
     fun savePassword()
     fun showActivity()
+    fun update()
     fun setEnabled(on: Boolean)
     fun unlockMac()
     fun turnBluetoothOn()
@@ -57,7 +58,7 @@ interface HomeActions {
 }
 
 @Composable
-fun HomeScreen(setup: Setup, status: Status, actions: HomeActions) = Page {
+fun HomeScreen(setup: Setup, status: Status, update: String, actions: HomeActions) = Page {
     if (setup.complete) {
         StatusPanel(status.title, status.detail, if (status == Status.READY || status == Status.LOCKED) 3 else if (status == Status.OFF) 0 else 1) {
             when (status) {
@@ -80,6 +81,8 @@ fun HomeScreen(setup: Setup, status: Status, actions: HomeActions) = Page {
             Line("Link code", "Saved. Tap to scan a new one", actions::enterCode)
             Rule()
             Line("Activity", "What Unlatch did recently", actions::showActivity)
+            Rule()
+            Line("Updates", update, actions::update)
         }
     } else {
         StatusPanel("Set up Unlatch", "${setup.done} of ${Setup.STEPS} done. Your password never leaves this phone except to be typed on your Mac.", setup.done)
@@ -95,7 +98,11 @@ fun HomeScreen(setup: Setup, status: Status, actions: HomeActions) = Page {
         }
         if (setup.bluetoothAllowed) {
             Spacer(Modifier.height(16.dp))
-            Group { Line("Activity", "What Unlatch did recently", actions::showActivity) }
+            Group {
+                Line("Activity", "What Unlatch did recently", actions::showActivity)
+                Rule()
+                Line("Updates", update, actions::update)
+            }
         }
     }
 }

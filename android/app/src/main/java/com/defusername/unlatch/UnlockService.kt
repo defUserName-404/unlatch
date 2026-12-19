@@ -23,6 +23,8 @@ import com.defusername.unlatch.security.HelperAuth
 import com.defusername.unlatch.security.PasswordVault
 import com.defusername.unlatch.security.UnlockPolicy
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Ties the Mac helper, the safety rules, the vault and the keyboard together, on one thread. */
 class UnlockService : Service() {
@@ -34,6 +36,7 @@ class UnlockService : Service() {
     private lateinit var adapter: BluetoothAdapter
     private val auth = HelperAuth()
     @Volatile private var stopping = false
+    private var updating = false
     private val policy = UnlockPolicy { UUID.randomUUID().toString() }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var macLocked = false
@@ -68,6 +71,7 @@ class UnlockService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         EventLog.open(this)
         notifications.createNotificationChannel(
             NotificationChannel(STATUS_CHANNEL, "Status", NotificationManager.IMPORTANCE_LOW),
@@ -82,13 +86,43 @@ class UnlockService : Service() {
         vault = PasswordVault(this)
         val settings = Settings(this)
         adapter = getSystemService(BluetoothManager::class.java).adapter
-        keyboard = HidKeyboard(this, adapter, handler, settings::computer, ::onKeyboardChanged)
-        channel = MacChannel(adapter, handler, settings::computer, ::onLine, ::refreshStatus)
+        createLinks(settings)
         registerReceiver(phoneUnlocked, IntentFilter(Intent.ACTION_USER_PRESENT))
         registerReceiver(bluetoothChanged, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
-        handler.post { keyboard.start(); refreshStatus() }
-        channel.start()
+        handler.post { startLinks() }
         EventLog.add("Started")
+    }
+
+    private fun createLinks(settings: Settings) {
+        keyboard = HidKeyboard(this, adapter, handler, settings::computer, ::onKeyboardChanged)
+        channel = MacChannel(adapter, handler, settings::computer, ::onLine, ::refreshStatus)
+    }
+
+    private fun startLinks() {
+        keyboard.start()
+        channel.start()
+        refreshStatus()
+    }
+
+    /**
+     * An update ends this app. If that happens while it is connected as a keyboard, the phone's Bluetooth
+     * gets stuck, so disconnect first. The service itself keeps running: if the update fails, Android
+     * might not let it start again from the background.
+     */
+    private fun pauseLinks(done: () -> Unit) {
+        updating = true
+        handler.removeCallbacks(checkResult)
+        refreshStatus()
+        channel.stop()
+        keyboard.stop(done)
+        handler.postDelayed(resumeLinks, UPDATE_WAIT_MS)
+    }
+
+    private val resumeLinks = Runnable {
+        if (!updating || stopping) return@Runnable
+        updating = false
+        createLinks(Settings(this))
+        startLinks()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -102,6 +136,7 @@ class UnlockService : Service() {
 
     override fun onDestroy() {
         stopping = true
+        instance = null
         Status.current.value = Status.OFF
         unregisterReceiver(phoneUnlocked)
         unregisterReceiver(bluetoothChanged)
@@ -143,6 +178,7 @@ class UnlockService : Service() {
     private fun refreshStatus() {
         if (stopping) return // A late update would bring the notification back after Stop.
         val status = when {
+            updating -> Status.UPDATING
             !adapter.isEnabled -> Status.BLUETOOTH_OFF
             keyboard.isStuck -> Status.BLUETOOTH_STUCK
             !keyboard.isConnected -> Status.MAC_AWAY
@@ -163,6 +199,7 @@ class UnlockService : Service() {
         if (!locked) {
             handler.removeCallbacks(checkResult)
             notifications.cancel(REQUEST_ID)
+            Updater.updateIfDue(applicationContext)
         }
         refreshStatus()
     }
@@ -246,6 +283,21 @@ class UnlockService : Service() {
         private const val REQUEST_ID = 2
         private const val RESULT_WAIT_MS = 10_000L
         private const val MESSAGE_MS = 60_000L
+
+        private const val UPDATE_WAIT_MS = 120_000L
+        @Volatile private var instance: UnlockService? = null
+
+        /** Waits until the keyboard has disconnected. Not for the main thread. */
+        fun pauseForUpdate() {
+            val service = instance ?: return
+            val released = CountDownLatch(1)
+            service.handler.post { service.pauseLinks(released::countDown) }
+            released.await(10, TimeUnit.SECONDS)
+        }
+
+        fun resumeAfterUpdate() {
+            instance?.run { handler.post(resumeLinks) }
+        }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, UnlockService::class.java))

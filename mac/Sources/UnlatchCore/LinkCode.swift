@@ -5,7 +5,7 @@ import Security
 /// The code typed once into the phone. Must match android/.../security/LinkCode.kt.
 public enum LinkCode {
     private static let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") // 32 letters, so no modulo bias
-    private static let length = 16 // 80 random bits
+    public static let length = 16 // 80 random bits
 
     public static func generate() -> String? {
         var bytes = [UInt8](repeating: 0, count: length)

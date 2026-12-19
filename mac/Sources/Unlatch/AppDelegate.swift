@@ -3,6 +3,7 @@ import UnlatchCore
 import os
 import ServiceManagement
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let pollSeconds = 0.5
     /// From the screen turning on until the password field accepts keys.
@@ -10,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let log = Logger(subsystem: "com.defusername.unlatch.mac", category: "flow")
     private let link = PhoneLink()
+    private let updater = Updater()
     private let code = LinkCodeStore.loadOrCreate()
     private var announced: Bool?
     private var timer: Timer?
@@ -30,6 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Show Link Code…", action: #selector(showCode), keyEquivalent: ""))
         menu.addItem(loginItem)
         menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Version \(Updater.current?.description ?? "unknown")", action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: ""))
+        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Unlatch", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
         menu.items.forEach { if $0.action != #selector(NSApplication.terminate) { $0.target = self } }
         statusItem.menu = menu
@@ -44,7 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quitSignal?.setEventHandler { NSApp.terminate(nil) }
         quitSignal?.resume()
 
-        let timer = Timer(timeInterval: Self.pollSeconds, repeats: true) { [weak self] _ in self?.poll() }
+        let timer = Timer(timeInterval: Self.pollSeconds, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poll() } // It runs on the main run loop, added below.
+        }
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
@@ -57,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func poll() {
         link.keepListening()
+        updater.checkIfDue()
         statusItem.button?.appearsDisabled = !link.isOpen // Dimmed until the phone is connected.
         let locked = MacState.isLocked()
         guard link.isOpen, announced != locked else { return }
@@ -82,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuWillOpen(_: NSMenu) {
-        statusLine.title = if code == nil { "Keychain refused access. Quit and reopen" }
+        statusLine.title = if code == nil { "No link code. Quit and reopen" }
             else if !PhoneLink.bluetoothIsOn { "Bluetooth is off" }
             else if link.isOpen { "Phone connected" }
             else { "Phone not connected" }
@@ -100,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let alert = NSAlert()
         guard let code else {
             alert.messageText = "No link code"
-            alert.informativeText = "macOS refused access to the keychain. Quit Unlatch and open it again."
+            alert.informativeText = "Unlatch could not save its link code. Quit it and open it again."
             alert.runModal()
             return
         }
@@ -108,6 +116,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.informativeText = "In Unlatch on your phone, choose Link to your Mac, then scan this or type the code below it. Anyone with this code could pretend to be your Mac, so keep it to yourself."
         alert.accessoryView = LinkCodeView(code: code)
         alert.runModal()
+    }
+
+    @objc private func checkForUpdates() {
+        Task {
+            let alert = NSAlert()
+            switch await updater.check() {
+            case .installing: return // The new version is about to open.
+            case .upToDate: alert.messageText = "Unlatch is up to date"
+            case .development: alert.messageText = "This is a development build. It does not update itself."
+            case .failed(let why):
+                alert.messageText = "Could not update Unlatch"
+                alert.informativeText = why
+            }
+            NSApp.activate()
+            alert.runModal()
+        }
     }
 
     @objc private func toggleLogin() {

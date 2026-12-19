@@ -24,6 +24,14 @@ final class UnlatchCoreTests: XCTestCase {
     /// The same text is read in the phone app's LinkCodeTest.
     func testQrText() { XCTAssertEqual(LinkCode.qrText("ABCDEFGHJKLMNPQR"), "unlatch:ABCDEFGHJKLMNPQR") }
 
+    func testVersions() {
+        XCTAssertTrue(Version("1.9.0")! < Version("1.10.0")!)
+        XCTAssertTrue(Version("1.0.9")! < Version("1.1.0\n")!)
+        XCTAssertEqual(Version("1.2.3-test"), Version("1.2.3"))
+        XCTAssertTrue(Version("0.0.0")!.isDevelopment)
+        for bad in ["", "1.2", "1.2.3.4", "v1.2.3", "1.x.3", "<html>"] { XCTAssertNil(Version(bad), bad) }
+    }
+
     func testGeneratedCodes() {
         let a = LinkCode.generate()!
         XCTAssertEqual(a.count, 16)
