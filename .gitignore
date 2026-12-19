@@ -1,0 +1,11 @@
+.DS_Store
+
+# Android
+.gradle/
+.kotlin/
+build/
+local.properties
+
+# Mac
+.build/
+.swiftpm/
