@@ -1,0 +1,104 @@
+package com.defusername.unlatch.security
+
+import com.defusername.unlatch.EventLog
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
+import android.security.keystore.UserNotAuthenticatedException
+import android.util.Base64
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * The Mac password, encrypted by a key that Android Keystore releases only for a few seconds after
+ * a strong-biometric match. Unlocking the phone by fingerprint counts. Enrolling a new fingerprint
+ * destroys the key.
+ */
+class PasswordVault(context: Context) {
+    sealed interface Result {
+        class Open(val password: ByteArray) : Result
+        data object Closed : Result
+        data object Missing : Result
+        data object Broken : Result
+    }
+
+    private val prefs = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
+
+    fun hasPassword(): Boolean = prefs.contains(CIPHERTEXT)
+
+    /** Call right after a fingerprint match. Throws if the key is not open. */
+    fun save(password: ByteArray) {
+        delete()
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, createKey()) }
+        val encrypted = cipher.doFinal(password)
+        prefs.edit().putString(IV, encode(cipher.iv)).putString(CIPHERTEXT, encode(encrypted)).apply()
+    }
+
+    fun open(): Result {
+        val iv = prefs.getString(IV, null) ?: return Result.Missing
+        val encrypted = prefs.getString(CIPHERTEXT, null) ?: return Result.Missing
+        return try {
+            val key = keyStore().getKey(ALIAS, null) as? SecretKey ?: return broken()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, decode(iv)))
+            Result.Open(cipher.doFinal(decode(encrypted)))
+        } catch (_: UserNotAuthenticatedException) {
+            Result.Closed
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            broken()
+        } catch (_: UnrecoverableKeyException) {
+            broken() // Some Android versions report an invalidated key this way.
+        } catch (e: GeneralSecurityException) {
+            failed(e)
+        } catch (e: ProviderException) {
+            failed(e)
+        }
+    }
+
+    fun delete() {
+        prefs.edit().clear().apply()
+        keyStore().deleteEntry(ALIAS)
+    }
+
+    private fun failed(e: Exception): Result {
+        EventLog.add("Could not open the saved password: ${e.javaClass.simpleName}")
+        return Result.Closed
+    }
+
+    private fun broken(): Result {
+        delete()
+        return Result.Broken
+    }
+
+    private fun createKey(): SecretKey {
+        val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setUserAuthenticationRequired(true)
+            .setUserAuthenticationParameters(OPEN_SECONDS, KeyProperties.AUTH_BIOMETRIC_STRONG)
+            .setInvalidatedByBiometricEnrollment(true)
+            .build()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).run { init(spec); generateKey() }
+    }
+
+    private fun keyStore() = KeyStore.getInstance(STORE).apply { load(null) }
+    private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
+    private fun decode(text: String) = Base64.decode(text, Base64.NO_WRAP)
+
+    private companion object {
+        const val OPEN_SECONDS = 15
+        const val ALIAS = "mac-password"
+        const val STORE = "AndroidKeyStore"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val IV = "iv"
+        const val CIPHERTEXT = "ciphertext"
+    }
+}
