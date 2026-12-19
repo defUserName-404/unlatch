@@ -7,6 +7,7 @@ enum class Status(val title: String, val detail: String) {
     OFF("Off", "Turn on Unlock my Mac to use it."),
     BLUETOOTH_OFF("Bluetooth is off", "Turn it on to unlock your Mac."),
     BLUETOOTH_STUCK("Bluetooth is stuck", "Turn Bluetooth off and on again."),
+    UPDATING("Updating", "Unlatch will be back in a moment."),
     MAC_AWAY("Mac not connected", "It may be asleep, out of range, or have Bluetooth off."),
     HELPER_AWAY("Waiting for the Mac app", "Open Unlatch on your Mac."),
     NOT_LINKED("Link code needed", "Scan or type the code shown by Unlatch on your Mac."),

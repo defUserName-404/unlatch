@@ -14,6 +14,15 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("enabled", true)
         set(value) = prefs.edit().putBoolean("enabled", value).apply()
 
+    /** This phone wants a tap for every update, so do not try without one. */
+    var updatesNeedTap: Boolean
+        get() = prefs.getBoolean("updatesNeedTap", false)
+        set(value) = prefs.edit().putBoolean("updatesNeedTap", value).apply()
+
+    var updateCheckedAt: Long
+        get() = prefs.getLong("updateCheckedAt", 0)
+        set(value) = prefs.edit().putLong("updateCheckedAt", value).apply()
+
     fun chooseComputer(address: String, name: String) =
         prefs.edit().putString("computer", address).putString("computerName", name).apply()
 }

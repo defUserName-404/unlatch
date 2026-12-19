@@ -8,10 +8,12 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -51,6 +53,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     private var screen by mutableStateOf(Screen.HOME)
     private var setup by mutableStateOf(Setup())
+    private var mayUpdate by mutableStateOf(true)
 
     private val askPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -66,11 +69,12 @@ class MainActivity : ComponentActivity(), HomeActions {
         setContent {
             UnlatchTheme {
                 val status by Status.current.collectAsState()
+                val update by Updater.state.collectAsState()
                 val events by EventLog.events.collectAsState()
                 BackHandler(screen != Screen.HOME) { if (screen == Screen.SCAN) enterCode() else goHome() }
                 LaunchedEffect(screen) { hideFromScreenshots(screen.secret) }
                 when (screen) {
-                    Screen.HOME -> HomeScreen(setup, status, this)
+                    Screen.HOME -> HomeScreen(setup, status, if (mayUpdate) update.text else "Tap to allow automatic updates", this)
                     Screen.COMPUTER -> ComputerScreen(::pairedComputers, ::onComputerChosen, ::makeVisible, ::goHome)
                     Screen.CODE -> CodeScreen(::onCodeEntered, ::scanCode, ::goHome)
                     Screen.SCAN -> ScanScreen(::onCodeScanned, ::enterCode)
@@ -88,6 +92,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     /** Reads setup again, and makes sure the service is running whenever it should be. */
     private fun refresh() {
+        mayUpdate = Updater.canInstall(this)
         setup = Setup(bluetoothAllowed(), settings.computerName, auth.isLinked(), vault.hasPassword(), settings.enabled)
         if (setup.bluetoothAllowed && setup.enabled) UnlockService.start(this, UnlockService.ACTION_REFRESH)
     }
@@ -111,6 +116,14 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun enterCode() { screen = Screen.CODE }
     override fun savePassword() { screen = Screen.PASSWORD }
     override fun showActivity() { screen = Screen.ACTIVITY }
+
+    override fun update() = when {
+        !mayUpdate -> startSystemScreen.launch(
+            Intent(ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)),
+        )
+        Updater.state.value.ready -> Updater.install(applicationContext)
+        else -> Updater.check(applicationContext, thenInstall = false)
+    }
 
     override fun setEnabled(on: Boolean) {
         settings.enabled = on
