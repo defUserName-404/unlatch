@@ -1,0 +1,20 @@
+package com.defusername.unlatch
+
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** What the user needs to know right now. Shown in the app and in the notification. */
+enum class Status(val title: String, val detail: String) {
+    OFF("Off", "This phone will not unlock your Mac."),
+    BLUETOOTH_OFF("Bluetooth is off", "Turn it on to unlock your Mac."),
+    BLUETOOTH_STUCK("Bluetooth is stuck", "Turn Bluetooth off and on again."),
+    MAC_AWAY("Mac not connected", "It may be asleep, out of range, or have Bluetooth off."),
+    HELPER_AWAY("Waiting for the Mac app", "Open Unlatch on your Mac."),
+    NOT_LINKED("Link code needed", "Scan or type the code shown by Unlatch on your Mac."),
+    NO_PASSWORD("Password needed", "Save your Mac password to finish."),
+    READY("Ready", "Press a key on your Mac, then unlock this phone with your fingerprint."),
+    ;
+
+    companion object {
+        val current = MutableStateFlow(OFF)
+    }
+}
