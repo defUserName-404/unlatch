@@ -1,0 +1,13 @@
+#!/bin/sh
+# Pushing a version tag (v1.2.3) builds, tests and signs both apps, then publishes them as a release.
+# A failed build stops the push. Turn on once per clone: git config core.hooksPath .githooks
+set -eu
+root=$(git rev-parse --show-toplevel)
+while read -r local_ref local_sha _ _; do
+    case $local_ref in refs/tags/v*) ;; *) continue ;; esac
+    case $local_sha in *[!0]*) ;; *) continue ;; esac # The tag is being deleted.
+    tag=${local_ref#refs/tags/}
+    "$root/scripts/release.sh" build "$tag" </dev/null
+    # The release needs the tag on GitHub, so it is published right after this push.
+    nohup "$root/scripts/release.sh" publish "$tag" </dev/null >"$root/build/release/$tag/publish.log" 2>&1 &
+done
