@@ -4,11 +4,11 @@
 
 Unlock your Mac with the fingerprint sensor on your Android phone.
 
-Press a key on the locked Mac, then unlock your phone with your fingerprint as usual. The phone types your Mac password for you. If the phone is already unlocked, you get a notification to tap instead.
+With your phone unlocked, in any app, swipe down and tap Unlatch, then touch the sensor. Your Mac unlocks. If the Mac is not connected, the app opens and says why.
 
 ![Setup, linking and home screens](docs/screens.png)
 
-> **Status: early.** Typing on the Mac lock screen and the phone to Mac link have been tested on a Mac mini M4 (macOS 27) and a Redmi Note 11 Pro (Android 13). A complete unlock with a real password has not been tested yet.
+> **Status: early.** It works on a Mac mini M4 (macOS 27) with a Redmi Note 11 Pro (Android 13), about 2.5 seconds from fingerprint to unlocked. Not tested yet: waking from sleep, a dark screen, long use.
 
 ## How it works
 
@@ -17,14 +17,15 @@ macOS has no way for an app to unlock the screen, so the phone acts as a Bluetoo
 | Part | What it does |
 |---|---|
 | `android/` | The phone app. Keeps the password, acts as the keyboard, decides when to type. |
-| `mac/` | A menu bar app. Tells the phone when the Mac is locked and a key was pressed. Never sees the password. |
+| `mac/` | A menu bar app. Tells the phone when the Mac is locked, and turns the screen on before typing. Never sees the password. |
 
 The phone types only when all of these are true:
 
-- The Mac is locked, and a key was pressed on it in the last 15 seconds (60 after you tap the notification).
-- The phone was unlocked with a fingerprint in the last 15 seconds. A PIN does not count.
-- The Mac has just answered a signed challenge saying that it is locked.
-- No earlier attempt failed since you last logged in. It tries once, then waits for you.
+- The phone is unlocked.
+- You tapped Unlatch and touched the sensor for this one unlock. Unlocking the phone does not count.
+- The Mac then answers a signed challenge saying that it is locked.
+
+Tap Unlatch in its notification, in the app, or in Quick Settings: edit the tiles and add **Unlock Mac**.
 
 ## Security
 
@@ -73,6 +74,7 @@ Before updating or removing the phone app, turn off **Unlock my Mac** in it. Oth
 
 ## Limits
 
+- If the phone keeps saying "Waiting for the Mac app", turn Bluetooth off and on on the Mac.
 - Passwords must use characters found on a US keyboard.
 - One phone and one Mac.
 - Linux (GNOME) is planned.

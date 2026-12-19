@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 import IOKit
+import IOKit.pwr_mgt
 
-/// Reads lock state and keypress times. None of this needs Accessibility or Input Monitoring, and
-/// it never sees which key was pressed.
+/// Lock state and screen power. None of this needs any macOS permission.
 enum MacState {
     /// Read fresh every time. If it cannot be read, report "not locked", so the phone types nothing.
     static func isLocked() -> Bool {
@@ -16,11 +16,11 @@ enum MacState {
         return session?[kCGSessionOnConsoleKey as String] as? Bool == true
     }
 
-    static func secondsSinceKeypress() -> Double {
-        CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
-    }
+    static func isScreenOff() -> Bool { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
 
-    static func secondsSinceAnyInput() -> Double {
-        CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0)!)
+    /// Turns the screen on, as moving the mouse would. A dark screen loses the first keys typed.
+    static func wakeScreen() {
+        var id = IOPMAssertionID(0)
+        IOPMAssertionDeclareUserActivity("Unlatch is unlocking" as CFString, kIOPMUserActiveLocal, &id)
     }
 }

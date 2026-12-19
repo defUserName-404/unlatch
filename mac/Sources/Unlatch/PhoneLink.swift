@@ -27,6 +27,8 @@ final class PhoneLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
     }
 
     /// Call regularly. Turning Bluetooth off drops the listener, so it is set up again afterwards.
+    /// Never offer it more often than that: macOS 27 has room for about 15 offers and frees none of
+    /// them until Bluetooth restarts.
     func keepListening() {
         guard Self.bluetoothIsOn else {
             if record != nil { stopListening() }
@@ -42,9 +44,13 @@ final class PhoneLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
     }
 
     private func startListening() {
+        // A new channel each time. If the phone called while this app was not running, macOS keeps that
+        // call, and then passes on no later calls to whoever uses the same channel. The phone looks the
+        // channel up on every call.
+        let wanted = Int.random(in: 6...30)
         let rfcomm: [Any] = [
             IOBluetoothSDPUUID(uuid16: 0x0003) as Any,
-            ["DataElementType": 1, "DataElementSize": 1, "DataElementValue": 5], // macOS may pick another
+            ["DataElementType": 1, "DataElementSize": 1, "DataElementValue": wanted], // macOS may pick another
         ]
         let description: [String: Any] = [
             "0001 - ServiceClassIDList": [IOBluetoothSDPUUID(bytes: Self.service, length: 16) as Any],

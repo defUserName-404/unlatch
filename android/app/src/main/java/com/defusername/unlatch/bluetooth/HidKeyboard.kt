@@ -18,7 +18,6 @@ class HidKeyboard(
     private val adapter: BluetoothAdapter,
     private val handler: Handler,
     private val computer: () -> String?,
-    private val onConnected: () -> Unit,
     private val onChange: () -> Unit,
 ) {
     private var hid: BluetoothHidDevice? = null
@@ -86,7 +85,6 @@ class HidKeyboard(
                     handler.removeCallbacks(reconnect)
                     EventLog.add("Connected to ${device.name}")
                     onChange()
-                    onConnected()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     if (connected != null) EventLog.add("Disconnected from ${device.name}")
