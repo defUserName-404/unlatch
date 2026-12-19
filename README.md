@@ -31,7 +31,9 @@ Tap Unlatch in its notification, in the app, or in Quick Settings: edit the tile
 
 - The password is encrypted with a key in the phone's secure hardware. Only a fingerprint opens it, and enrolling a new fingerprint destroys the key.
 - The link code (80 bits) is shown on the Mac as a QR code and as text. It never travels over Bluetooth. It signs the Mac's answers, so another device cannot pretend to be your Mac.
-- The phone app has no internet permission. The camera is used only to scan the QR code, on the phone itself.
+- The phone app uses the internet only to download updates from this repository. It sends nothing. The camera is used only to scan the QR code, on the phone itself.
+- Updates must be signed with the same key as the installed app: Android checks this on the phone, and Unlatch checks it on the Mac.
+- On the Mac, the link code is in a file that only your account can read.
 - The password does travel over the Bluetooth keyboard connection, protected by Bluetooth's own encryption, as with any wireless keyboard.
 - Anyone who can unlock your phone with a fingerprint can unlock your Mac.
 
@@ -39,31 +41,43 @@ After a restart, FileVault needs the password typed by hand.
 
 ## Install
 
-You need Xcode's command line tools, JDK 17 and the Android SDK.
+Download both files from the [latest release](https://github.com/defUserName-404/unlatch/releases/latest).
 
-Mac:
+- **Mac** (macOS 14 or later, Apple silicon): unzip `Unlatch-mac.zip`, move Unlatch to your Applications folder and open it. Apple has not checked this app, so macOS blocks it the first time: go to System Settings > Privacy & Security and choose **Open Anyway**. Then turn on **Open at Login** in its menu.
+- **Phone** (Android 11 or later): open `Unlatch.apk` and allow your browser to install apps. Then open Unlatch and follow its four steps.
+
+## Updates
+
+Both apps look for a new release by themselves.
+
+- **Mac:** every 6 hours, while unlocked. It installs the update and reopens. You can also choose **Check for Updates…** in the menu.
+- **Phone:** at most every 12 hours, right after your Mac unlocks. Tap **Updates** in the app once to allow it. If your phone wants a tap for each update, Unlatch shows a quiet notification instead.
+
+Before removing the phone app, turn off **Unlock my Mac** in it. Otherwise Android's Bluetooth can get stuck until you turn it off and on.
+
+## Make a release
 
 ```sh
-mac/build.sh
-cp -R mac/build/Unlatch.app ~/Applications/
-open ~/Applications/Unlatch.app
+git tag v1.2.3
+git push origin v1.2.3
 ```
 
-Set `SIGN_ID` to a code signing identity to keep macOS permissions across rebuilds.
+The push builds, tests and signs both apps on this Mac, then uploads them as a GitHub release. If a build or test fails, the tag is not pushed. A tag such as `v1.2.3-test` becomes a pre-release, which the apps ignore.
 
-Phone, with USB debugging on:
+Once per clone: `git config core.hooksPath .githooks`
+
+The signing keys are in `~/.unlatch-release`, and their password is in the login keychain under `unlatch-release`. **Back up both.** Without them, no new version can be installed over an old one.
+
+## Build it yourself
+
+You need Xcode's command line tools, JDK 17 and the Android SDK. These builds never update themselves, and cannot be installed over a release.
 
 ```sh
-cd android
-./gradlew :app:assembleRelease
-adb install app/build/outputs/apk/release/app-release.apk
+mac/build.sh                                        # mac/build/Unlatch.app
+(cd android && ./gradlew :app:assembleRelease)      # app/build/outputs/apk/release/app-release.apk
 ```
 
-Use the release build for real passwords. Debug builds can be inspected and allow screenshots.
-
-Then open Unlatch on the phone and follow its four steps.
-
-Before updating or removing the phone app, turn off **Unlock my Mac** in it. Otherwise Android's Bluetooth can get stuck until you turn it off and on.
+Debug builds of the phone app can be inspected and allow screenshots, so do not use them with a real password.
 
 ## Tests
 
