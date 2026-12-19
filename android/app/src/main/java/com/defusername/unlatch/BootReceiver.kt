@@ -1,0 +1,17 @@
+package com.defusername.unlatch
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.defusername.unlatch.security.PasswordVault
+
+/** Starts again after a phone restart, only if setup was finished and Unlatch was left on. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val settings = Settings(context)
+        if (settings.enabled && settings.computer != null && PasswordVault(context).hasPassword()) {
+            UnlockService.start(context)
+        }
+    }
+}
