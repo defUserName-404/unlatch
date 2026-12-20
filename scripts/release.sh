@@ -1,7 +1,7 @@
 #!/bin/sh
 # release.sh build v1.2.3     Builds, tests and signs both apps from that tag, into build/release/.
 # release.sh publish v1.2.3   Waits for the tag to reach GitHub, then uploads them as a release.
-# Normally run by .githooks/pre-push. Keys: ~/.unlatch-release, see README.md.
+# Normally run by .githooks/pre-push. Keys: ~/.unlatch-release, see docs/releasing.md.
 set -eu
 unset $(git rev-parse --local-env-vars) # Set inside a hook; they would confuse the checkout below.
 root=$(cd "$(dirname "$0")/.." && pwd)

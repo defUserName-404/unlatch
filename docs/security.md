@@ -1,0 +1,42 @@
+# Security
+
+## Where the secrets are
+
+| Secret | Where | Protected by |
+|---|---|---|
+| Mac password | Phone, app storage | AES-256-GCM with a key in Android Keystore. The key opens for 15 seconds after a fingerprint, and is destroyed when a new fingerprint is enrolled |
+| Link key | Phone, Android Keystore | Can be used to check signatures, but not read |
+| Link code | Mac, `~/Library/Application Support/Unlatch/link-code` | Readable only by your user account |
+| Release signing keys | The developer's Mac, `~/.unlatch-release` | See [releasing.md](releasing.md) |
+
+The password is never logged, backed up or sent to the Mac app. On the phone, the screens for the password and link code cannot be captured in release builds.
+
+## What it protects against
+
+- **Another device pretending to be your Mac.** The phone types only to the one paired computer you chose, and only after an answer signed with the link code.
+- **Recorded messages played again.** Every question is new and is answered once.
+- **Typing the password into an open app.** The phone types only after the Mac has just said it is locked.
+- **A fake update.** Android accepts only an app signed with the same key. The Mac app checks the same thing before replacing itself. Neither installs an older version.
+- **A new fingerprint added by someone who knows your phone's PIN** does not open the password, because it destroys the key.
+
+## What it does not protect against
+
+- **Someone who can unlock your phone with a fingerprint** can unlock your Mac.
+- **Weak Bluetooth.** The password travels as key presses, protected by Bluetooth's own encryption, as with any wireless keyboard.
+- **Malware on your Mac account.** It can read the link code, and then answer "locked" when the Mac is not.
+- **A very short gap.** If the Mac is unlocked another way in the moment between its answer and the typing, the password goes to whatever app is in front.
+
+## Permissions
+
+| App | Permission | Why |
+|---|---|---|
+| Phone | Bluetooth | Keyboard and text channel |
+| Phone | Notifications | Status, and messages when an unlock fails |
+| Phone | Camera | Only while scanning the link code. Pictures are not stored |
+| Phone | Internet, install apps | Only for updates from this repository |
+| Phone | Run at startup | Starts again after a restart, if it was on |
+| Mac | Bluetooth | Talking to the phone |
+
+The Mac app needs no Accessibility, Screen Recording or Full Disk Access permission.
+
+Looking for updates contacts GitHub, which sees your IP address, as with any download. Nothing else leaves either device.
