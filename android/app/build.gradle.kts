@@ -59,7 +59,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.12.4")
-    // QR scanning, fully on the phone. ML Kit is avoided: it adds the INTERNET permission.
+    // QR scanning, fully on the phone, without Google services.
     implementation("androidx.camera:camera-camera2:1.5.0")
     implementation("androidx.camera:camera-lifecycle:1.5.0")
     implementation("androidx.camera:camera-view:1.5.0")

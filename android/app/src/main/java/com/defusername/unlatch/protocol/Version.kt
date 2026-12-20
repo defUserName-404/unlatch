@@ -1,4 +1,4 @@
-package com.defusername.unlatch.update
+package com.defusername.unlatch.protocol
 
 /** A version like 1.2.3. Must behave like mac/Sources/UnlatchCore/Version.swift. */
 data class Version(val major: Int, val minor: Int, val patch: Int) : Comparable<Version> {

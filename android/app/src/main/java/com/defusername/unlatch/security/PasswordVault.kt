@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.UserNotAuthenticatedException
 import android.util.Base64
 import com.defusername.unlatch.core.EventLog
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
@@ -33,19 +34,24 @@ class PasswordVault(context: Context) {
 
     fun hasPassword(): Boolean = prefs.contains(CIPHERTEXT)
 
-    /** Call right after a fingerprint match. Throws if the key is not open. */
+    /** Call right after a fingerprint match. Throws, and keeps any older password, if it cannot be saved. */
     fun save(password: ByteArray) {
-        delete()
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, createKey()) }
+        val old = alias()
+        val new = ALIASES.first { it != old } // The old password stays usable until the new one is stored.
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, createKey(new)) }
         val encrypted = cipher.doFinal(password)
-        prefs.edit().putString(IV, encode(cipher.iv)).putString(CIPHERTEXT, encode(encrypted)).apply()
+        val stored = prefs.edit()
+            .putString(KEY, new).putString(IV, encode(cipher.iv)).putString(CIPHERTEXT, encode(encrypted))
+            .commit()
+        if (!stored) throw IOException("storage is full")
+        keyStore().deleteEntry(old)
     }
 
     fun open(): Result {
         val iv = prefs.getString(IV, null) ?: return Result.Missing
         val encrypted = prefs.getString(CIPHERTEXT, null) ?: return Result.Missing
         return try {
-            val key = keyStore().getKey(ALIAS, null) as? SecretKey ?: return broken()
+            val key = keyStore().getKey(alias(), null) as? SecretKey ?: return broken()
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, decode(iv)))
             Result.Open(cipher.doFinal(decode(encrypted)))
@@ -64,7 +70,7 @@ class PasswordVault(context: Context) {
 
     fun delete() {
         prefs.edit().clear().apply()
-        keyStore().deleteEntry(ALIAS)
+        keyStore().run { ALIASES.forEach(::deleteEntry) }
     }
 
     private fun failed(e: Exception): Result {
@@ -77,8 +83,8 @@ class PasswordVault(context: Context) {
         return Result.Broken
     }
 
-    private fun createKey(): SecretKey {
-        val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+    private fun createKey(alias: String): SecretKey {
+        val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
@@ -89,15 +95,17 @@ class PasswordVault(context: Context) {
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).run { init(spec); generateKey() }
     }
 
+    private fun alias() = prefs.getString(KEY, null) ?: ALIASES[0] // Versions up to 1.0.1 stored no name.
     private fun keyStore() = KeyStore.getInstance(STORE).apply { load(null) }
     private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
     private fun decode(text: String) = Base64.decode(text, Base64.NO_WRAP)
 
     private companion object {
         const val OPEN_SECONDS = 15
-        const val ALIAS = "mac-password"
+        val ALIASES = listOf("mac-password", "mac-password-2")
         const val STORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val KEY = "key"
         const val IV = "iv"
         const val CIPHERTEXT = "ciphertext"
     }

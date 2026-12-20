@@ -13,7 +13,7 @@ import com.defusername.unlatch.MainActivity
 import com.defusername.unlatch.R
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.Settings
-import com.defusername.unlatch.unlock.UnlockService
+import com.defusername.unlatch.protocol.Version
 import java.io.File
 import java.io.IOException
 import java.net.URL
@@ -34,6 +34,15 @@ object Updater {
     private val current = Version.parse(BuildConfig.VERSION_NAME) ?: Version(0, 0, 0)
     private val busy = AtomicBoolean(false)
     val state = MutableStateFlow(State("Version $current. Tap to check"))
+
+    /** Whoever must let go of Bluetooth before Android replaces this app. */
+    interface Host {
+        /** Returns once it is safe to install. Never called on the main thread. */
+        fun pauseForUpdate()
+        fun resumeAfterUpdate()
+    }
+
+    @Volatile var host: Host? = null
 
     fun canInstall(context: Context) = context.packageManager.canRequestPackageInstalls()
 
@@ -79,7 +88,7 @@ object Updater {
     fun failed(context: Context, why: String) {
         EventLog.add("Update not installed: $why")
         state.value = State("Update not installed. Tap to try again", ready = file(context).exists())
-        UnlockService.resumeAfterUpdate()
+        host?.resumeAfterUpdate()
     }
 
     fun needsTap(context: Context) {
@@ -108,15 +117,16 @@ object Updater {
     }
 
     private fun installNow(context: Context, userIsHere: Boolean) {
-        UnlockService.pauseForUpdate() // After the update, BootReceiver starts it again.
+        host?.pauseForUpdate() // After the update, BootReceiver starts the service again.
+        val installer = context.packageManager.packageInstaller
+        var id = -1
         try {
-            val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             params.setAppPackageName(context.packageName)
             if (Build.VERSION.SDK_INT >= 31) {
                 params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
-            val id = installer.createSession(params)
+            id = installer.createSession(params)
             installer.openSession(id).use { session ->
                 session.openWrite("Unlatch.apk", 0, file(context).length()).use { to ->
                     file(context).inputStream().use { it.copyTo(to) }
@@ -128,8 +138,9 @@ object Updater {
                     PendingIntent.getBroadcast(context, id, result, PendingIntent.FLAG_UPDATE_CURRENT or mutable).intentSender,
                 )
             }
-        } catch (e: IOException) {
-            failed(context, e.message ?: "could not read the download")
+        } catch (e: Exception) { // Not only IOException: the installer also throws unchecked ones.
+            if (id != -1) runCatching { installer.abandonSession(id) }
+            failed(context, e.message ?: e.javaClass.simpleName)
         }
     }
 

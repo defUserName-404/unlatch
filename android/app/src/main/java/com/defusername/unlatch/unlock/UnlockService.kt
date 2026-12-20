@@ -20,6 +20,7 @@ import com.defusername.unlatch.MainActivity
 import com.defusername.unlatch.R
 import com.defusername.unlatch.bluetooth.HidKeyboard
 import com.defusername.unlatch.bluetooth.MacChannel
+import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
@@ -33,7 +34,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Ties the Mac helper, the safety rules, the vault and the keyboard together, on one thread. */
-class UnlockService : Service() {
+class UnlockService : Service(), Updater.Host {
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
     private lateinit var keyboard: HidKeyboard
@@ -77,7 +78,6 @@ class UnlockService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        instance = this
         EventLog.open(this)
         notifications.createNotificationChannel(
             NotificationChannel(STATUS_CHANNEL, "Status", NotificationManager.IMPORTANCE_LOW),
@@ -95,6 +95,12 @@ class UnlockService : Service() {
         createLinks(settings)
         registerReceiver(phoneUnlocked, IntentFilter(Intent.ACTION_USER_PRESENT))
         registerReceiver(bluetoothChanged, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+        if (!bluetoothAllowed()) { // Taken away in the phone's settings. Opening the app asks for it again.
+            EventLog.add("Bluetooth is not allowed")
+            stopSelf()
+            return
+        }
+        Updater.host = this
         handler.post { startLinks() }
         EventLog.add("Started")
     }
@@ -118,6 +124,7 @@ class UnlockService : Service() {
     private fun pauseLinks(done: () -> Unit) {
         updating = true
         handler.removeCallbacks(checkResult)
+        handler.removeCallbacks(resumeLinks) // Left over from an earlier try; it must not end this one.
         refreshStatus()
         channel.stop()
         keyboard.stop(done)
@@ -131,6 +138,17 @@ class UnlockService : Service() {
         startLinks()
     }
 
+    /** Waits until the keyboard has disconnected. Not for the main thread. */
+    override fun pauseForUpdate() {
+        val released = CountDownLatch(1)
+        handler.post { pauseLinks(released::countDown) }
+        released.await(10, TimeUnit.SECONDS)
+    }
+
+    override fun resumeAfterUpdate() {
+        handler.post(resumeLinks)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_RECONNECT -> handler.post { channel.close(); keyboard.connectNow() }
@@ -142,7 +160,7 @@ class UnlockService : Service() {
 
     override fun onDestroy() {
         stopping = true
-        instance = null
+        if (Updater.host === this) Updater.host = null
         Status.current.value = Status.OFF
         unregisterReceiver(phoneUnlocked)
         unregisterReceiver(bluetoothChanged)
@@ -289,21 +307,7 @@ class UnlockService : Service() {
         private const val REQUEST_ID = 2
         private const val RESULT_WAIT_MS = 10_000L
         private const val MESSAGE_MS = 60_000L
-
         private const val UPDATE_WAIT_MS = 120_000L
-        @Volatile private var instance: UnlockService? = null
-
-        /** Waits until the keyboard has disconnected. Not for the main thread. */
-        fun pauseForUpdate() {
-            val service = instance ?: return
-            val released = CountDownLatch(1)
-            service.handler.post { service.pauseLinks(released::countDown) }
-            released.await(10, TimeUnit.SECONDS)
-        }
-
-        fun resumeAfterUpdate() {
-            instance?.run { handler.post(resumeLinks) }
-        }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, UnlockService::class.java))

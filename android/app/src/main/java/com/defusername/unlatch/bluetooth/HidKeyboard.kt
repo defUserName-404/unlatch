@@ -12,7 +12,7 @@ import android.os.SystemClock
 import com.defusername.unlatch.core.EventLog
 
 /** Makes the phone a Bluetooth keyboard for one computer. Everything runs on [handler]. */
-@SuppressLint("MissingPermission") // MainActivity starts the service only after permission is granted.
+@SuppressLint("MissingPermission") // UnlockService starts this only after permission is granted.
 class HidKeyboard(
     private val context: Context,
     private val adapter: BluetoothAdapter,

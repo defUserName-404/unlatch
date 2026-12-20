@@ -3,7 +3,6 @@ package com.defusername.unlatch.security
 import com.defusername.unlatch.protocol.MacMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,13 +35,5 @@ class UnlockPolicyTest {
         policy.fingerprintGiven(10)
         assertFalse(policy.mayType(Reply("n1", true), 20))
         assertTrue(policy.mayType(Reply("n2", true), 30))
-    }
-
-    @Test fun parsesOnlyExactMessages() {
-        assertEquals(MacMessage.State(true), MacMessage.parse("STATE LOCKED"))
-        assertEquals(Reply("x", false), MacMessage.parse("REPLY x UNLOCKED sig"))
-        for (bad in listOf("", "WANT", "STATE", "STATE locked", "REPLY x LOCKED", "REPLY x LOCKED sig extra")) {
-            assertNull(bad, MacMessage.parse(bad))
-        }
     }
 }

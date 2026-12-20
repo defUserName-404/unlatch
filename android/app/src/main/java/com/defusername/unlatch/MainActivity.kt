@@ -7,7 +7,6 @@ import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +26,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.defusername.unlatch.bluetooth.BLUETOOTH_PERMISSIONS
+import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
@@ -110,10 +111,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun allowBluetooth() = askPermission.launch(
         buildList {
-            if (Build.VERSION.SDK_INT >= 31) {
-                add(Manifest.permission.BLUETOOTH_CONNECT)
-                add(Manifest.permission.BLUETOOTH_ADVERTISE)
-            }
+            addAll(BLUETOOTH_PERMISSIONS)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.toTypedArray(),
     )
@@ -184,10 +182,6 @@ class MainActivity : ComponentActivity(), HomeActions {
         toast("Password deleted")
         goHome()
     }
-
-    private fun bluetoothAllowed() = Build.VERSION.SDK_INT < 31 ||
-        listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
-            .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     /** Debug builds allow screenshots, for checking the design. They must never hold a real password. */
     private fun hideFromScreenshots(hide: Boolean) =

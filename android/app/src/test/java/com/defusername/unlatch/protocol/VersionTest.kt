@@ -1,4 +1,4 @@
-package com.defusername.unlatch.update
+package com.defusername.unlatch.protocol
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
