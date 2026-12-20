@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// The code typed once into the phone. Must match android/.../security/LinkCode.kt.
+/// The code typed once into the phone. Must match android/.../protocol/LinkCode.kt.
 public enum LinkCode {
     private static let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") // 32 letters, so no modulo bias
     public static let length = 16 // 80 random bits

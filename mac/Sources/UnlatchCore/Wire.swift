@@ -1,6 +1,6 @@
 import Foundation
 
-/// Text lines exchanged with the phone. Must match android/.../bluetooth/MacMessage.kt.
+/// Text lines exchanged with the phone. Must match android/.../protocol/MacMessage.kt.
 public enum Wire {
     public static func state(locked: Bool) -> String { "STATE \(word(locked))" }
     public static func reply(nonce: String, locked: Bool, code: String) -> String {

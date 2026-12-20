@@ -1,28 +1,24 @@
 import AppKit
-import UnlatchCore
-import os
 import ServiceManagement
 
+/// The menu bar icon, its menu, and the messages opened from it.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private static let pollSeconds = 0.5
-    /// From the screen turning on until the password field accepts keys.
-    private static let wakeSeconds = 1.5
-
-    private let log = Logger(subsystem: "com.defusername.unlatch.mac", category: "flow")
-    private let link = PhoneLink()
-    private let updater = Updater()
-    private let code = LinkCodeStore.loadOrCreate()
-    private var announced: Bool?
-    private var timer: Timer?
-    private var quitSignal: DispatchSourceSignal?
+final class StatusMenu: NSObject, NSMenuDelegate {
+    private let link: PhoneLink
+    private let updater: Updater
+    private let code: String?
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
 
-    func applicationDidFinishLaunching(_: Notification) {
-        log.notice("Started, link code \(self.code == nil ? "unavailable" : "loaded", privacy: .public)")
+    init(link: PhoneLink, updater: Updater, code: String?) {
+        self.link = link
+        self.updater = updater
+        self.code = code
+    }
+
+    func show() {
         statusItem.button?.image = Mark.menuBarImage()
         statusItem.button?.setAccessibilityLabel("Unlatch")
         let menu = NSMenu()
@@ -38,56 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Quit Unlatch", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
         menu.items.forEach { if $0.action != #selector(NSApplication.terminate) { $0.target = self } }
         statusItem.menu = menu
-
-        link.onOpen = { [weak self] in self?.announced = nil }
-        link.onLine = { [weak self] in self?.received($0) }
-
         showCodeOnFirstLaunch()
-
-        signal(SIGTERM, SIG_IGN) // Handled below, so logout and updates also shut down cleanly.
-        quitSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        quitSignal?.setEventHandler { NSApp.terminate(nil) }
-        quitSignal?.resume()
-
-        let timer = Timer(timeInterval: Self.pollSeconds, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() } // It runs on the main run loop, added below.
-        }
-        timer.tolerance = 0.1
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
-    func applicationWillTerminate(_: Notification) {
-        timer?.invalidate()
-        link.stopListening()
-    }
-
-    private func poll() {
-        link.keepListening()
-        updater.checkIfDue()
-        statusItem.button?.appearsDisabled = !link.isOpen // Dimmed until the phone is connected.
-        let locked = MacState.isLocked()
-        guard link.isOpen, announced != locked else { return }
-        announced = locked
-        let message = Wire.state(locked: locked)
-        log.notice("Told the phone: \(message, privacy: .public)")
-        link.send(message)
-    }
-
-    /// The phone got a fingerprint and is about to type: turn the screen on, then answer.
-    private func received(_ line: String) {
-        guard let nonce = Wire.checkNonce(line) else { return }
-        let wait = MacState.isLocked() && MacState.isScreenOff() ? Self.wakeSeconds : 0
-        if MacState.isLocked() { MacState.wakeScreen() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.answer(nonce) }
-    }
-
-    private func answer(_ nonce: String) {
-        guard let code else { return }
-        let locked = MacState.isLocked()
-        log.notice("Phone asked; answered \(locked ? "locked" : "unlocked", privacy: .public)")
-        link.send(Wire.reply(nonce: nonce, locked: locked, code: code))
-    }
+    /// Dimmed until the phone is connected.
+    func refreshIcon() { statusItem.button?.appearsDisabled = !link.isOpen }
 
     func menuWillOpen(_: NSMenu) {
         statusLine.title = if code == nil { "No link code. Quit and reopen" }
