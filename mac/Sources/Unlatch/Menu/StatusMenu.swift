@@ -73,7 +73,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         Task {
             let alert = NSAlert()
             switch await updater.check() {
-            case .installing: return // The new version is about to open.
+            case .installing, .waiting: return // The new version is about to open, or will be after an unlock.
             case .upToDate: alert.messageText = "Unlatch is up to date"
             case .development: alert.messageText = "This is a development build. It does not update itself."
             case .failed(let why):

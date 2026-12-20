@@ -7,7 +7,11 @@ import os
 /// changed download or a stolen GitHub account is not enough to replace this app.
 @MainActor
 final class Updater {
-    enum Outcome { case upToDate, installing(Version), development, failed(String) }
+    enum Outcome {
+        case upToDate, installing, development, failed(String)
+        /// The Mac was locked during the download. Installs after the next unlock.
+        case waiting
+    }
 
     private struct Problem: LocalizedError {
         let errorDescription: String?
@@ -15,7 +19,7 @@ final class Updater {
     }
 
     private static let everySeconds = 6 * 3600.0
-    private static let retrySeconds = 600.0 // For example, no network yet after logging in.
+    private static let retrySeconds = 600.0 // After a failed download. For example, no network yet after logging in.
     private let log = Logger(subsystem: "com.defusername.unlatch.mac", category: "update")
     private var nextCheck = Date.distantPast
     private var busy = false
@@ -39,15 +43,18 @@ final class Updater {
         busy = true
         defer { busy = false }
         nextCheck = Date(timeIntervalSinceNow: Self.everySeconds)
+        var downloaded = false
         do {
             guard let newest = Version(String(decoding: try await download("version.txt"), as: UTF8.self))
             else { throw Problem("GitHub sent something unexpected.") }
             guard newest > current else { return .upToDate }
             log.notice("Updating to \(newest.description, privacy: .public)")
-            try install(zip: try await download("Unlatch-mac.zip"), version: newest)
-            return .installing(newest)
+            let zip = try await download("Unlatch-mac.zip")
+            downloaded = true
+            return try await install(zip: zip, version: newest)
         } catch {
-            nextCheck = Date(timeIntervalSinceNow: Self.retrySeconds)
+            // The same download would fail the same way, so it waits for the next regular check.
+            if !downloaded { nextCheck = Date(timeIntervalSinceNow: Self.retrySeconds) }
             log.error("Update failed: \(error.localizedDescription, privacy: .public)")
             return .failed(error.localizedDescription)
         }
@@ -63,27 +70,39 @@ final class Updater {
         return data
     }
 
-    private func install(zip: Data, version: Version) throws {
+    private func install(zip: Data, version: Version) async throws -> Outcome {
         let app = Bundle.main.bundleURL
         let files = FileManager.default
         // On the same disk as the app, so that swapping them is a single step.
         let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
         defer { try? files.removeItem(at: folder) }
+        // Not on the main thread, which has to answer the phone.
+        let new = try await Task.detached { try Self.unpack(zip, version: version, in: folder) }.value
+        guard !MacState.isLocked() else {
+            nextCheck = .distantPast
+            return .waiting
+        }
+        _ = try files.replaceItemAt(app, withItemAt: new)
+        relaunch(app)
+        return .installing
+    }
+
+    /// The new app, unpacked and checked.
+    private nonisolated static func unpack(_ zip: Data, version: Version, in folder: URL) throws -> URL {
         let archive = folder.appending(path: "Unlatch.zip")
         try zip.write(to: archive)
         let unzip = try Process.run(URL(filePath: "/usr/bin/ditto"), arguments: ["-x", "-k", archive.path, folder.path])
         unzip.waitUntilExit()
         let new = folder.appending(path: "Unlatch.app")
-        guard unzip.terminationStatus == 0, files.fileExists(atPath: new.path) else { throw Problem("The download is damaged.") }
+        guard unzip.terminationStatus == 0, FileManager.default.fileExists(atPath: new.path) else { throw Problem("The download is damaged.") }
         try requireSameSigner(new)
         guard let found = Bundle(url: new)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               Version(found) == version
         else { throw Problem("The download is a different version.") }
-        _ = try files.replaceItemAt(app, withItemAt: new)
-        relaunch(app)
+        return new
     }
 
-    private func requireSameSigner(_ new: URL) throws {
+    private nonisolated static func requireSameSigner(_ new: URL) throws {
         var me: SecCode?, mine: SecStaticCode?, rule: SecRequirement?, theirs: SecStaticCode?
         let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
         guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
