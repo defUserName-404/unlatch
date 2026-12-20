@@ -1,4 +1,4 @@
-package com.defusername.unlatch
+package com.defusername.unlatch.update
 
 import android.content.BroadcastReceiver
 import android.content.Context

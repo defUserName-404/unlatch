@@ -1,6 +1,5 @@
-package com.defusername.unlatch
+package com.defusername.unlatch.ui.setup
 
-import com.defusername.unlatch.security.QrReader
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import org.junit.Assert.assertEquals

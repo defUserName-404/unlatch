@@ -27,20 +27,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.Settings
+import com.defusername.unlatch.core.Status
+import com.defusername.unlatch.protocol.LinkCode
 import com.defusername.unlatch.security.Fingerprint
 import com.defusername.unlatch.security.HelperAuth
-import com.defusername.unlatch.security.LinkCode
 import com.defusername.unlatch.security.PasswordVault
-import com.defusername.unlatch.ui.ActivityScreen
-import com.defusername.unlatch.ui.CodeScreen
-import com.defusername.unlatch.ui.Computer
-import com.defusername.unlatch.ui.ComputerScreen
-import com.defusername.unlatch.ui.HomeActions
-import com.defusername.unlatch.ui.HomeScreen
-import com.defusername.unlatch.ui.PasswordScreen
-import com.defusername.unlatch.ui.ScanScreen
-import com.defusername.unlatch.ui.Setup
-import com.defusername.unlatch.ui.UnlatchTheme
+import com.defusername.unlatch.ui.activity.ActivityScreen
+import com.defusername.unlatch.ui.components.UnlatchTheme
+import com.defusername.unlatch.ui.home.HomeActions
+import com.defusername.unlatch.ui.home.HomeScreen
+import com.defusername.unlatch.ui.home.Setup
+import com.defusername.unlatch.ui.setup.CodeScreen
+import com.defusername.unlatch.ui.setup.Computer
+import com.defusername.unlatch.ui.setup.ComputerScreen
+import com.defusername.unlatch.ui.setup.PasswordScreen
+import com.defusername.unlatch.ui.setup.ScanScreen
+import com.defusername.unlatch.unlock.PromptActivity
+import com.defusername.unlatch.unlock.UnlockService
+import com.defusername.unlatch.update.Updater
 
 @SuppressLint("MissingPermission") // Every Bluetooth call is behind bluetoothAllowed().
 class MainActivity : ComponentActivity(), HomeActions {

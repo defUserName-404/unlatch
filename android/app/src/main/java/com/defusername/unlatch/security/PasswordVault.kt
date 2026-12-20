@@ -1,12 +1,12 @@
 package com.defusername.unlatch.security
 
-import com.defusername.unlatch.EventLog
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.security.keystore.UserNotAuthenticatedException
 import android.util.Base64
+import com.defusername.unlatch.core.EventLog
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException

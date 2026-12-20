@@ -1,4 +1,4 @@
-package com.defusername.unlatch.security
+package com.defusername.unlatch.ui.setup
 
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.PlanarYUVLuminanceSource

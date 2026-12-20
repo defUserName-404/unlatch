@@ -1,4 +1,4 @@
-package com.defusername.unlatch
+package com.defusername.unlatch.core
 
 import kotlinx.coroutines.flow.MutableStateFlow
 

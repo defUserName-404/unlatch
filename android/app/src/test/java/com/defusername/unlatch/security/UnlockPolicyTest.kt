@@ -1,6 +1,6 @@
 package com.defusername.unlatch.security
 
-import com.defusername.unlatch.bluetooth.MacMessage
+import com.defusername.unlatch.protocol.MacMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

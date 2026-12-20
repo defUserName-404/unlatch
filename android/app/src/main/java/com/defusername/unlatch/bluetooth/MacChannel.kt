@@ -1,10 +1,10 @@
 package com.defusername.unlatch.bluetooth
 
-import com.defusername.unlatch.EventLog
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothSocket
 import android.os.Handler
+import com.defusername.unlatch.core.EventLog
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Semaphore

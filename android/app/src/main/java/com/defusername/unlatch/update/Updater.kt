@@ -1,4 +1,4 @@
-package com.defusername.unlatch
+package com.defusername.unlatch.update
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,6 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import com.defusername.unlatch.BuildConfig
+import com.defusername.unlatch.MainActivity
+import com.defusername.unlatch.R
+import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.Settings
+import com.defusername.unlatch.unlock.UnlockService
 import java.io.File
 import java.io.IOException
 import java.net.URL

@@ -1,8 +1,9 @@
 package com.defusername.unlatch.security
 
-import com.defusername.unlatch.bluetooth.MacMessage
 import android.security.keystore.KeyProperties
 import android.security.keystore.KeyProtection
+import com.defusername.unlatch.protocol.LinkCode
+import com.defusername.unlatch.protocol.MacMessage
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Mac

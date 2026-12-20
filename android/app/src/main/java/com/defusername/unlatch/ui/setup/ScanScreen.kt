@@ -1,4 +1,4 @@
-package com.defusername.unlatch.ui
+package com.defusername.unlatch.ui.setup
 
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -24,8 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.defusername.unlatch.security.LinkCode
-import com.defusername.unlatch.security.QrReader
+import com.defusername.unlatch.protocol.LinkCode
+import com.defusername.unlatch.ui.components.TaskPage
 import java.util.concurrent.Executors
 
 /** Reads the Mac's QR code. Pictures are checked in memory on this phone and never stored. */

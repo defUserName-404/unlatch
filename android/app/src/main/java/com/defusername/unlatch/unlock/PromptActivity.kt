@@ -1,10 +1,12 @@
-package com.defusername.unlatch
+package com.defusername.unlatch.unlock
 
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.widget.Toast
+import com.defusername.unlatch.MainActivity
+import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.security.Fingerprint
 
 /**

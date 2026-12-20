@@ -1,8 +1,9 @@
-package com.defusername.unlatch
+package com.defusername.unlatch.unlock
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.security.PasswordVault
 
 /** Starts again after a phone restart or an update, only if setup was finished and Unlatch was left on. */

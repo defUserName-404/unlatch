@@ -1,4 +1,4 @@
-package com.defusername.unlatch.ui
+package com.defusername.unlatch.ui.home
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -28,7 +28,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.defusername.unlatch.Status
+import com.defusername.unlatch.core.Status
+import com.defusername.unlatch.ui.components.Group
+import com.defusername.unlatch.ui.components.LatchMark
+import com.defusername.unlatch.ui.components.Line
+import com.defusername.unlatch.ui.components.Page
+import com.defusername.unlatch.ui.setup.Computer
 
 /** Everything the home screen needs to know about setup. */
 data class Setup(

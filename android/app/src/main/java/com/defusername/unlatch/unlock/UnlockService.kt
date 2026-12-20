@@ -1,4 +1,4 @@
-package com.defusername.unlatch
+package com.defusername.unlatch.unlock
 
 import android.app.KeyguardManager
 import android.app.Notification
@@ -16,12 +16,18 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import com.defusername.unlatch.MainActivity
+import com.defusername.unlatch.R
 import com.defusername.unlatch.bluetooth.HidKeyboard
 import com.defusername.unlatch.bluetooth.MacChannel
-import com.defusername.unlatch.bluetooth.MacMessage
+import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.Settings
+import com.defusername.unlatch.core.Status
+import com.defusername.unlatch.protocol.MacMessage
 import com.defusername.unlatch.security.HelperAuth
 import com.defusername.unlatch.security.PasswordVault
 import com.defusername.unlatch.security.UnlockPolicy
+import com.defusername.unlatch.update.Updater
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

@@ -1,4 +1,4 @@
-package com.defusername.unlatch.ui
+package com.defusername.unlatch.ui.components
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

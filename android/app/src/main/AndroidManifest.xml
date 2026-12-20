@@ -34,14 +34,14 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".PromptActivity"
+            android:name=".unlock.PromptActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
             android:taskAffinity=""
             android:theme="@style/Theme.Unlatch.Prompt" />
         <service
-            android:name=".UnlockService"
+            android:name=".unlock.UnlockService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
         <service
@@ -54,12 +54,12 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-        <receiver android:name=".BootReceiver" android:exported="false">
+        <receiver android:name=".unlock.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".InstallResult" android:exported="false" />
+        <receiver android:name=".update.InstallResult" android:exported="false" />
     </application>
 </manifest>

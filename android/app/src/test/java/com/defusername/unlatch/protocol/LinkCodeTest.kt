@@ -1,4 +1,4 @@
-package com.defusername.unlatch.security
+package com.defusername.unlatch.protocol
 
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec

@@ -1,4 +1,4 @@
-package com.defusername.unlatch.bluetooth
+package com.defusername.unlatch.protocol
 
 /** One text line from the Mac helper. Must match mac/Sources/UnlatchCore/Wire.swift. */
 sealed interface MacMessage {
