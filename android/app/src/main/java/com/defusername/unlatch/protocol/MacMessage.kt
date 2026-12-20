@@ -5,11 +5,15 @@ sealed interface MacMessage {
     data class State(val locked: Boolean) : MacMessage
     data class Reply(val nonce: String, val locked: Boolean, val signature: String) : MacMessage
 
+    /** Not signed, so it may only ever lead to a look at GitHub. */
+    data class AppVersion(val version: Version) : MacMessage
+
     companion object {
         fun parse(line: String): MacMessage? {
             val parts = line.trim().split(' ')
             return when {
                 parts.size == 2 && parts[0] == "STATE" -> lockWord(parts[1])?.let(::State)
+                parts.size == 2 && parts[0] == "VERSION" -> Version.parse(parts[1])?.let(::AppVersion)
                 parts.size == 4 && parts[0] == "REPLY" -> lockWord(parts[2])?.let { Reply(parts[1], it, parts[3]) }
                 else -> null
             }

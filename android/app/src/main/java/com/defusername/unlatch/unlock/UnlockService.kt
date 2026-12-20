@@ -181,6 +181,7 @@ class UnlockService : Service(), Updater.Host {
         when (val message = MacMessage.parse(line)) {
             is MacMessage.State -> onMacState(message.locked)
             is MacMessage.Reply -> onReply(message)
+            is MacMessage.AppVersion -> Updater.macHas(applicationContext, message.version)
             null -> EventLog.add("Ignored an unknown message from the Mac app")
         }
     }

@@ -27,6 +27,8 @@ final class UnlockFlow {
     func reportState() {
         let locked = MacState.isLocked()
         guard link.isOpen, announced != locked else { return }
+        // Just connected. Before the state: hearing "unlocked" is when the phone looks for updates.
+        if announced == nil, let version = Updater.current, !version.isDevelopment { link.send(Wire.version(version)) }
         announced = locked
         let message = Wire.state(locked: locked)
         log.notice("Told the phone: \(message, privacy: .public)")

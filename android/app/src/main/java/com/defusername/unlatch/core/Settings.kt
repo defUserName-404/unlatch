@@ -23,6 +23,11 @@ class Settings(context: Context) {
         get() = prefs.getLong("updateCheckedAt", 0)
         set(value) = prefs.edit().putLong("updateCheckedAt", value).apply()
 
+    /** The newest Mac app version this phone has already reacted to. */
+    var macVersionSeen: String?
+        get() = prefs.getString("macVersionSeen", null)
+        set(value) = prefs.edit().putString("macVersionSeen", value).apply()
+
     fun chooseComputer(address: String, name: String) =
         prefs.edit().putString("computer", address).putString("computerName", name).apply()
 }

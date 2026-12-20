@@ -17,6 +17,7 @@ final class WireTests: XCTestCase {
     /// The same lines are read in the phone app's MacMessageTest.
     func testLinesForThePhone() {
         XCTAssertEqual(Wire.state(locked: true), "STATE LOCKED")
+        XCTAssertEqual(Wire.version(Version("1.2.3")!), "VERSION 1.2.3")
     }
 
     /// macOS refuses to send a line longer than one Bluetooth packet, 127 bytes by default.

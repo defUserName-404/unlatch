@@ -53,6 +53,17 @@ object Updater {
         check(context, thenInstall = true)
     }
 
+    /**
+     * The Mac app says which version it is. If that is newer, the next [updateIfDue] looks at GitHub
+     * without waiting. Once per version, so a phone that cannot update is not kept busy.
+     */
+    fun macHas(context: Context, version: Version) {
+        val settings = Settings(context)
+        if (version <= current || current.isDevelopment || settings.macVersionSeen == version.toString()) return
+        settings.macVersionSeen = version.toString()
+        settings.updateCheckedAt = 0
+    }
+
     fun check(context: Context, thenInstall: Boolean) = inBackground {
         if (current.isDevelopment) {
             state.value = State("Development build. It does not update itself")
