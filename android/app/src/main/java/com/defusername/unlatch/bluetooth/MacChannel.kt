@@ -1,10 +1,10 @@
 package com.defusername.unlatch.bluetooth
 
-import com.defusername.unlatch.EventLog
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothSocket
 import android.os.Handler
+import com.defusername.unlatch.core.EventLog
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Semaphore
@@ -15,7 +15,7 @@ import kotlin.concurrent.thread
  * Text lines to and from the Mac helper, over the encrypted link made by Bluetooth pairing.
  * The phone calls the chosen computer and no other; see PhoneLink.swift for why the Mac cannot call.
  */
-@SuppressLint("MissingPermission") // MainActivity starts the service only after permission is granted.
+@SuppressLint("MissingPermission") // UnlockService starts this only after permission is granted.
 class MacChannel(
     private val adapter: BluetoothAdapter,
     private val handler: Handler,

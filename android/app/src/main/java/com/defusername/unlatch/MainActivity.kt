@@ -7,7 +7,6 @@ import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,20 +26,28 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.defusername.unlatch.bluetooth.BLUETOOTH_PERMISSIONS
+import com.defusername.unlatch.bluetooth.bluetoothAllowed
+import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.Settings
+import com.defusername.unlatch.core.Status
+import com.defusername.unlatch.protocol.LinkCode
 import com.defusername.unlatch.security.Fingerprint
 import com.defusername.unlatch.security.HelperAuth
-import com.defusername.unlatch.security.LinkCode
 import com.defusername.unlatch.security.PasswordVault
-import com.defusername.unlatch.ui.ActivityScreen
-import com.defusername.unlatch.ui.CodeScreen
-import com.defusername.unlatch.ui.Computer
-import com.defusername.unlatch.ui.ComputerScreen
-import com.defusername.unlatch.ui.HomeActions
-import com.defusername.unlatch.ui.HomeScreen
-import com.defusername.unlatch.ui.PasswordScreen
-import com.defusername.unlatch.ui.ScanScreen
-import com.defusername.unlatch.ui.Setup
-import com.defusername.unlatch.ui.UnlatchTheme
+import com.defusername.unlatch.ui.activity.ActivityScreen
+import com.defusername.unlatch.ui.components.UnlatchTheme
+import com.defusername.unlatch.ui.home.HomeActions
+import com.defusername.unlatch.ui.home.HomeScreen
+import com.defusername.unlatch.ui.home.Setup
+import com.defusername.unlatch.ui.setup.CodeScreen
+import com.defusername.unlatch.ui.setup.Computer
+import com.defusername.unlatch.ui.setup.ComputerScreen
+import com.defusername.unlatch.ui.setup.PasswordScreen
+import com.defusername.unlatch.ui.setup.ScanScreen
+import com.defusername.unlatch.unlock.PromptActivity
+import com.defusername.unlatch.unlock.UnlockService
+import com.defusername.unlatch.update.Updater
 
 @SuppressLint("MissingPermission") // Every Bluetooth call is behind bluetoothAllowed().
 class MainActivity : ComponentActivity(), HomeActions {
@@ -104,10 +111,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun allowBluetooth() = askPermission.launch(
         buildList {
-            if (Build.VERSION.SDK_INT >= 31) {
-                add(Manifest.permission.BLUETOOTH_CONNECT)
-                add(Manifest.permission.BLUETOOTH_ADVERTISE)
-            }
+            addAll(BLUETOOTH_PERMISSIONS)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.toTypedArray(),
     )
@@ -178,10 +182,6 @@ class MainActivity : ComponentActivity(), HomeActions {
         toast("Password deleted")
         goHome()
     }
-
-    private fun bluetoothAllowed() = Build.VERSION.SDK_INT < 31 ||
-        listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
-            .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     /** Debug builds allow screenshots, for checking the design. They must never hold a real password. */
     private fun hideFromScreenshots(hide: Boolean) =

@@ -1,8 +1,10 @@
 import Foundation
 
-/// Text lines exchanged with the phone. Must match android/.../bluetooth/MacMessage.kt.
+/// Text lines exchanged with the phone. Must match android/.../protocol/MacMessage.kt.
 public enum Wire {
     public static func state(locked: Bool) -> String { "STATE \(word(locked))" }
+    /// Not signed, so the phone must only use it as a reason to look for an update.
+    public static func version(_ version: Version) -> String { "VERSION \(version)" }
     public static func reply(nonce: String, locked: Bool, code: String) -> String {
         "REPLY \(nonce) \(word(locked)) \(LinkCode.sign(nonce: nonce, locked: locked, code: code))"
     }

@@ -1,6 +1,6 @@
 package com.defusername.unlatch.security
 
-import com.defusername.unlatch.bluetooth.MacMessage
+import com.defusername.unlatch.protocol.MacMessage
 
 /**
  * Decides when the password may be typed. No Android code, so every rule is unit tested.

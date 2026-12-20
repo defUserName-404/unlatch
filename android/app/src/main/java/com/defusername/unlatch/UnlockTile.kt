@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.defusername.unlatch.core.Status
+import com.defusername.unlatch.unlock.PromptActivity
 
 /** "Unlock Mac" in Quick Settings: swipe down in any app, tap, touch the sensor. */
 class UnlockTile : TileService() {

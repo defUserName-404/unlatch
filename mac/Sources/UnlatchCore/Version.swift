@@ -1,7 +1,7 @@
 import Foundation
 
-/// A version like 1.2.3. Must behave like android/.../Version.kt.
-public struct Version: Comparable, CustomStringConvertible {
+/// A version like 1.2.3. Must behave like android/.../protocol/Version.kt.
+public struct Version: Comparable, CustomStringConvertible, Sendable {
     private let parts: [Int]
 
     /// Nil for anything but three numbers. A suffix such as "-test" is dropped.
