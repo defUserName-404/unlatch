@@ -78,7 +78,8 @@ object Updater {
      */
     fun macHas(context: Context, version: Version) {
         val settings = Settings(context)
-        if (version <= current || current.isDevelopment || settings.macVersionSeen == version.toString()) return
+        val seen = settings.macVersionSeen?.let(Version::parse) // The newest one, as computers can differ.
+        if (version <= current || current.isDevelopment || (seen != null && version <= seen)) return
         settings.macVersionSeen = version.toString()
         settings.updateCheckedAt = 0
     }

@@ -5,7 +5,7 @@ How the phone and the computer talk. The code is in `android/.../protocol/`, `ma
 ## Connection
 
 - Bluetooth Classic RFCOMM, service UUID `B44E88F0-5B36-46DE-A641-AF11D3086608`.
-- The phone calls the computer: a Mac once the keyboard connection is up, Linux whenever it is not connected. Android insists on a paired device and an encrypted link, and the computer refuses devices that are not paired.
+- The phone calls the computer: a Mac once the keyboard connection is up, Linux whenever it is not connected. Android insists on a paired device and an encrypted link, and the computer refuses devices that are not paired. Linux also refuses any but the linked phone.
 - One phone at a time. A new call replaces the old one.
 
 ## Messages
@@ -17,10 +17,13 @@ UTF-8 text, one message per line, ending in `\n`.
 | Mac | `VERSION 1.2.3` | The Mac app's version. Sent once per connection, before the first `STATE`. Not sent by development builds | no |
 | Mac | `STATE LOCKED` or `STATE UNLOCKED` | Sent after connecting, and whenever it changes | no |
 | Phone | `VERSION 1.2.3` | The phone app's version. Sent once per connection, after the first `STATE`. Not sent by development builds, or by versions up to 1.1.0 | no |
-| Phone | `CHECK <nonce>` | Are you locked right now? Sent after a fingerprint, and to check a new link code | no |
+| Phone | `CHECK <nonce>` | Are you locked right now? Sent after a fingerprint, and to check the link code of a Mac | no |
 | Mac | `REPLY <nonce> LOCKED <signature>`, or `UNLOCKED` | The answer to that question | yes |
 | Linux | `CHALLENGE <nonce> <challenge>` | What to sign to unlock it. Sent right before a `REPLY` that says `LOCKED` | no |
 | Phone | `UNLOCK <nonce> <signature>` | Unlock now. Only to Linux | yes |
+| Phone | `LINK <nonce> <public key> <signature>` | Link this phone. Only to Linux | yes |
+| Linux | `LINKED <nonce> <signature>` | It is linked | yes |
+| Linux | `REFUSED <nonce>` | It is not | no |
 
 Linux also sends everything that the Mac does.
 
@@ -49,26 +52,43 @@ signature = hex(HMAC-SHA-256(key, "unlatch-reply-v1|" + nonce + "|" + "LOCKED" o
 Example, for code `ABCDEFGHJKLMNPQR`, nonce `nonce-1` and `LOCKED`:
 `d69c0b98143bdcecb66de7c37524b958997e57870fcfc3398d6c883b55141848`
 
+## Linking to Linux
+
+On a Mac the code stays the shared secret. On Linux it is used once, to hand over a key of the phone:
+
+1. The window shows a new code. It counts for 10 minutes, and only while the window is open.
+2. The phone makes a P-256 key pair in Android Keystore. The private key never leaves it, and works only for 15 seconds after a fingerprint.
+3. The phone sends `LINK` with the public key. The signature proves that it has seen the code.
+4. The computer uses the code up, saves the public key with the phone's address, and answers `LINKED`. Or it answers `REFUSED`, for example while the screen is locked.
+
+```
+link key  = SHA-256("unlatch-link-key-v1|" + code)
+LINK      = hex(HMAC-SHA-256(link key, "unlatch-link-v1|" + nonce + "|" + public key))
+LINKED    = hex(HMAC-SHA-256(link key, "unlatch-linked-v1|" + nonce + "|" + public key))
+```
+
+The public key is the point `04 | x | y` in hex. The computer keeps the key for `REPLY`, but not the code.
+
+Example, for code `ABCDEFGHJKLMNPQR`, nonce `nonce-1` and the example key of RFC 6979, A.2.5:
+`0255632cb10f3ff4125ea1643c91b7050e49d955c4e5840d9f5f719fe386b57c` and
+`469432d16289c0dcf34d71efc5aee948e30d770107959d3ba66fd2bd2ab16fb0`
+
+From then on the computer accepts calls only from that phone, except while the window shows a code.
+
 ## Unlocking Linux
 
-The phone signs with a second key, which it keeps behind the fingerprint. It cannot be worked out from the first one.
-
 ```
-unlock key = SHA-256("unlatch-unlock-key-v1|" + code)
-signature  = hex(HMAC-SHA-256(unlock key, "unlatch-unlock-v1|" + nonce + "|" + challenge))
+signature = hex(DER(ECDSA-SHA-256(private key, "unlatch-unlock-v2|" + nonce + "|" + challenge)))
 ```
-
-Example, for code `ABCDEFGHJKLMNPQR`, nonce `nonce-1` and challenge `challenge-1`:
-`414afde68a28179546e314f43fb65cc1f439076a79ec3ff2e2315b10f0dadbd5`
 
 The computer makes a new random challenge for every `CHECK`. It unlocks only if all of these are true, as tested in `linux/tests/test_core.py`:
 
-- The signature matches.
+- The signature was made with the key of the linked phone.
 - The challenge is the newest one, was made on this connection, and has not been answered before, rightly or wrongly.
 - The answer came within 10 seconds.
 - It is still locked.
 
-## Checking a new link code
+## Checking the link code of a Mac
 
 Before the phone saves a code, it sends `CHECK` with a nonce of its own and looks only at the signature. An answer signed with another code means that the code is wrong. This nonce never belongs to a fingerprint, so its answer cannot allow typing, as tested in `LinkCheckTest`. If no answer comes within 12 seconds, the user can still save the code unchecked.
 

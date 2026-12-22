@@ -7,6 +7,8 @@ import hashlib
 import hmac
 import secrets
 
+import unlatch_p256 as p256
+
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # 32 letters, so no modulo bias
 CODE_LENGTH = 16  # 80 random bits
 
@@ -27,22 +29,40 @@ def qr_text(code):
     return "unlatch:" + code
 
 
-def _sign(key_name, code, text):
-    key = hashlib.sha256(f"{key_name}|{code}".encode()).digest()
+def _key(name, code):
+    return hashlib.sha256(f"{name}|{code}".encode()).digest()
+
+
+def _sign(key, text):
     return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
+
+
+def reply_key(code):
+    """What the phone knows this computer by after linking. It cannot unlock anything."""
+    return _key("unlatch-key-v1", code)
 
 
 def _word(locked):
     return "LOCKED" if locked else "UNLOCKED"
 
 
-def sign_reply(code, nonce, locked):
-    return _sign("unlatch-key-v1", code, f"unlatch-reply-v1|{nonce}|{_word(locked)}")
+def sign_reply(key, nonce, locked):
+    return _sign(key, f"unlatch-reply-v1|{nonce}|{_word(locked)}")
 
 
-def sign_unlock(code, nonce, challenge):
-    """What the phone must send. Its key opens only with a fingerprint, unlike the one for replies."""
-    return _sign("unlatch-unlock-key-v1", code, f"unlatch-unlock-v1|{nonce}|{challenge}")
+def sign_link(code, nonce, public):
+    """What the phone must send to be linked: it has seen the code, and [public] is its own key."""
+    return _sign(_key("unlatch-link-key-v1", code), f"unlatch-link-v1|{nonce}|{public}")
+
+
+def sign_linked(code, nonce, public):
+    """The answer, which shows the phone that this is the computer with the code."""
+    return _sign(_key("unlatch-link-key-v1", code), f"unlatch-linked-v1|{nonce}|{public}")
+
+
+def unlock_text(nonce, challenge):
+    """What the phone must sign to unlock, with a key that never leaves it and opens only with a fingerprint."""
+    return f"unlatch-unlock-v2|{nonce}|{challenge}"
 
 
 class LineBuffer:
@@ -61,15 +81,21 @@ class LineBuffer:
 
 
 class UnlockFlow:
-    """This computer's half of an unlock. Unlocks only for a signed answer to its own newest challenge."""
+    """This computer's half of linking and unlocking.
+
+    Links only a phone that has seen the code on the screen, once. Unlocks only for a signed answer of the
+    linked phone to this computer's own newest challenge.
+    """
 
     CHALLENGE_SECONDS = 10
 
-    def __init__(self, send, is_locked, unlock, code, clock, version=None, new_challenge=lambda: secrets.token_hex(16)):
+    def __init__(self, send, is_locked, unlock, phone, code, link, clock, version=None, new_challenge=lambda: secrets.token_hex(16)):
         self._send = send
         self._is_locked = is_locked
         self._unlock = unlock
-        self._code = code  # Read each time, so a new code counts at once.
+        self._phone = phone  # The public key and reply key of the linked phone, or None. Read each time, so a change counts at once.
+        self._code = code  # The code on the screen right now, or None.
+        self._link = link  # Saves a public key and reply key, and uses the code up. False if that failed.
         self._clock = clock
         self._version = version
         self._new_challenge = new_challenge
@@ -98,30 +124,48 @@ class UnlockFlow:
             return self._answer(parts[1])
         if len(parts) == 3 and parts[0] == "UNLOCK":
             return self._unlock_asked(parts[1], parts[2])
+        if len(parts) == 4 and parts[0] == "LINK" and parts[1]:
+            return self._link_asked(*parts[1:])
         return None
 
-    def _answer(self, nonce):
-        code = self._code()
+    def _link_asked(self, nonce, public, signature):
         self._challenge = None
-        if code is None:
-            return "Phone asked, but there is no link code"
+        code = self._code()
+        # Not while locked: then nobody who may link a phone is looking at the code.
+        right = (
+            code is not None
+            and not self._is_locked()
+            and hmac.compare_digest(sign_link(code, nonce, public).encode(), signature.encode())
+            and p256.read_point(public) is not None
+        )
+        if not right or not self._link(public, reply_key(code)):
+            self._send(f"REFUSED {nonce}")
+            return "Refused to link a phone"
+        self._send(f"LINKED {nonce} {sign_linked(code, nonce, public)}")
+        return "Linked a phone"
+
+    def _answer(self, nonce):
+        phone = self._phone()
+        self._challenge = None
+        if phone is None:
+            return "Phone asked, but none is linked"
         locked = self._is_locked()
         if locked:
             challenge = self._new_challenge()
             self._challenge = (nonce, challenge, self._clock())
             self._send(f"CHALLENGE {nonce} {challenge}")  # First, so the phone has it when the reply comes.
-        self._send(f"REPLY {nonce} {_word(locked)} {sign_reply(code, nonce, locked)}")
+        self._send(f"REPLY {nonce} {_word(locked)} {sign_reply(phone[1], nonce, locked)}")
         return f"Phone asked; answered {_word(locked).lower()}"
 
     def _unlock_asked(self, nonce, signature):
         waiting, self._challenge = self._challenge, None  # One try, right or wrong.
-        code = self._code()
-        if waiting is None or code is None:
+        phone = self._phone()
+        if waiting is None or phone is None:
             return "Refused to unlock: nothing was asked"
         asked, challenge, at = waiting
         if nonce != asked or not 0 <= self._clock() - at <= self.CHALLENGE_SECONDS:
             return "Refused to unlock: too late"
-        if not hmac.compare_digest(sign_unlock(code, nonce, challenge).encode(), signature.encode()):
+        if not p256.verify(phone[0], unlock_text(nonce, challenge), signature):
             return "Refused to unlock: wrong signature"
         if not self._is_locked():
             return "Already unlocked"

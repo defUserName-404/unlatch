@@ -4,6 +4,7 @@
 Runs as a systemd user service, without root. Bluetooth comes from BlueZ, the lock state from logind.
 """
 
+import json
 import os
 import socket
 import sys
@@ -31,7 +32,13 @@ STATUS_XML = f'<node><interface name="{STATUS_NAME}"><property name="State" type
 NO_BLUETOOTH, WAITING, CONNECTED = "no-bluetooth", "waiting", "connected"
 
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "unlatch")
-CODE_FILE = os.path.join(CONFIG_DIR, "link-code")
+PHONE_FILE = os.path.join(CONFIG_DIR, "phone.json")
+OLD_CODE_FILE = os.path.join(CONFIG_DIR, "link-code")  # From test versions, whose code worked forever.
+
+# Only in memory and gone after logging out, so the code is never in a backup.
+RUNTIME_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "unlatch")
+CODE_FILE = os.path.join(RUNTIME_DIR, "link-code")
+CODE_SECONDS = 600
 
 
 def log(text):
@@ -47,44 +54,70 @@ def version():
         return None
 
 
-def read_code():
-    try:
-        with open(CODE_FILE) as file:
-            code = file.read().strip()
-    except OSError:
-        return None
-    return code if core.is_code(code) else None
-
-
-def _write_code():
-    """Into a file of its own, so nobody ever reads half a code."""
-    code = core.generate_code()
-    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
-    fresh = f"{CODE_FILE}.{os.getpid()}"
+def _write(path, text):
+    """Into a file of its own first, so nobody ever reads half of it. Only this user can read it."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    fresh = f"{path}.{os.getpid()}"
+    remove(fresh)
     with os.fdopen(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
-        file.write(code + "\n")
-    return code, fresh
+        file.write(text + "\n")
+    os.replace(fresh, path)
+
+
+def remove(path):
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
 
 
 def new_code():
-    code, fresh = _write_code()
-    os.replace(fresh, CODE_FILE)
+    """Made by the window when it shows one. It links one phone, soon."""
+    code = core.generate_code()
+    _write(CODE_FILE, code)
     return code
 
 
-def ensure_code():
-    """The code, made now if there is none. The service and the window may both try this at the same time."""
-    code = read_code()
-    if code:
-        return code
-    _, fresh = _write_code()
+def read_code():
+    """The code on the screen, or None if there is none, or it is too old."""
     try:
-        os.link(fresh, CODE_FILE)
-    except FileExistsError:
-        pass  # The other one was first.
-    finally:
-        os.unlink(fresh)
-    return read_code() or new_code()
+        with open(CODE_FILE) as file:
+            age = time.time() - os.fstat(file.fileno()).st_mtime
+            code = file.read().strip()
+    except OSError:
+        return None
+    return code if core.is_code(code) and -1 <= age <= CODE_SECONDS else None
+
+
+def forget_code():
+    remove(CODE_FILE)
+
+
+def read_phone():
+    """The linked phone: its name, address, public key and reply key. None if there is none."""
+    try:
+        with open(PHONE_FILE) as file:
+            phone = json.load(file)
+        if all(isinstance(phone[key], str) for key in ("name", "address", "public")) and len(bytes.fromhex(phone["reply"])) == 32:
+            return phone
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def link_phone(name, address, public, reply):
+    """Replaces the phone linked before. The code is used up first, so it can never link two."""
+    try:
+        forget_code()
+        _write(PHONE_FILE, json.dumps({"name": name, "address": address, "public": public, "reply": reply.hex()}))
+        return True
+    except OSError as error:
+        log(f"Could not save the phone: {error}")
+        return False
+
+
+def remove_phone():
+    remove(PHONE_FILE)
 
 
 def run():
@@ -164,7 +197,10 @@ def run():
             self.socket = None
             self.watch = 0
             self.lines = core.LineBuffer()
-            self.flow = core.UnlockFlow(self.send, is_locked, unlock, read_code, time.monotonic, version())
+            self.device = None  # Who is calling: name and address.
+            self.flow = core.UnlockFlow(
+                self.send, is_locked, unlock, self.phone_keys, read_code, self.link, time.monotonic, version()
+            )
             node = Gio.DBusNodeInfo.new_for_xml(PROFILE_XML)
             system.register_object(PROFILE_PATH, node.interfaces[0], self.called, None, None)
             # Also after Bluetooth restarts, which forgets the service.
@@ -210,28 +246,52 @@ def run():
             if method == "NewConnection":
                 device, index, _ = arguments.unpack()
                 phone = socket.socket(fileno=invocation.get_message().get_unix_fd_list().get(index))
-                if not self.is_paired(device):
-                    log("Refused a device that is not paired")
+                caller = self.paired_device(device)
+                if caller is None or not self.is_welcome(caller):
+                    log("Refused a device that is not paired" if caller is None else "Refused a device that is not the linked phone")
                     phone.close()
-                    invocation.return_dbus_error("org.bluez.Error.Rejected", "Not paired")
+                    invocation.return_dbus_error("org.bluez.Error.Rejected", "Not linked")
                     return
                 invocation.return_value(None)
-                self.open(phone)
+                self.open(phone, caller)
                 return
             if method == "RequestDisconnection":
                 self.close()
             invocation.return_value(None)
 
-        def is_paired(self, device):
+        def paired_device(self, device):
+            """Its name and address, or None if it is not paired."""
             try:
-                return get("org.bluez", device, "org.bluez.Device1", "Paired") is True
+                if get("org.bluez", device, "org.bluez.Device1", "Paired") is not True:
+                    return None
+                return tuple(str(get("org.bluez", device, "org.bluez.Device1", key)) for key in ("Alias", "Address"))
             except GLib.Error:
-                return False
+                return None
 
-        def open(self, phone):
+        @staticmethod
+        def is_linked(caller):
+            phone = read_phone()
+            return phone is not None and phone["address"] == caller[1]
+
+        def is_welcome(self, caller):
+            """Only the linked phone, except while a code is on the screen to link another."""
+            return self.is_linked(caller) or read_code() is not None
+
+        def phone_keys(self):
+            """Only while the linked phone itself is calling."""
+            phone = read_phone()
+            if phone is None or self.device is None or phone["address"] != self.device[1]:
+                return None
+            return phone["public"], bytes.fromhex(phone["reply"])
+
+        def link(self, public, reply):
+            return self.device is not None and link_phone(*self.device, public, reply)
+
+        def open(self, phone, caller):
             self.close()  # The newest call replaces a dead one.
             phone.setblocking(False)
             self.socket = phone
+            self.device = caller
             self.lines = core.LineBuffer()
             self.watch = GLib.io_add_watch(
                 phone.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.readable
@@ -244,7 +304,7 @@ def run():
             if self.socket is None:
                 return
             GLib.source_remove(self.watch)
-            phone, self.socket = self.socket, None
+            phone, self.socket, self.device = self.socket, None, None
             try:
                 phone.shutdown(socket.SHUT_RDWR)  # BlueZ holds the connection too, so closing is not enough.
             except OSError:
@@ -279,10 +339,14 @@ def run():
                 GLib.idle_add(self.close)  # Not here: the caller may be reading from it.
 
         def session_changed(self, *_):
-            if self.socket is not None:
+            if self.socket is None:
+                return
+            if self.is_welcome(self.device):
                 self.flow.report_state()
+            else:
+                self.close()  # It did not link, or was removed. When this computer is locked is not its business.
 
-    ensure_code()
+    remove(OLD_CODE_FILE)
     link = PhoneLink()
     try:
         GLib.MainLoop().run()

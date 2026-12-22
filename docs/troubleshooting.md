@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the status at the top of the phone app, and **Settings > Activity** for what happened recently. Tap **Problems** there to see only what went wrong.
+Start with the card at the top of the phone app, and **Settings > Activity** for what happened recently. Tap **Problems** there to see only what went wrong.
 
 ## What the phone says
 
@@ -8,13 +8,15 @@ Start with the status at the top of the phone app, and **Settings > Activity** f
 |---|---|
 | Bluetooth is off | Turn it on |
 | Bluetooth is stuck | Turn the phone's Bluetooth off and on. This can happen if the app was removed or replaced while connected |
-| Computer not connected | Check that it is awake, near, and has Bluetooth on. If it stays, check that the phone and computer are still paired. On Linux, also check `systemctl --user status unlatch` |
-| Waiting for your computer | Open Unlatch on the Mac. If it is open, turn the **Mac's** Bluetooth off and on |
-| Link code needed | In the Mac's menu choose **Show Link Code…**, then scan it. On Linux, open Unlatch from your apps |
+| Not connected | Tap the card. If it does not help, check that it is awake, near, and has Bluetooth on. If it stays, check that the phone and computer are still paired. On Linux, also check `systemctl --user status unlatch`, and that its window names this phone. If not, link it again |
+| Open Unlatch on it | Open Unlatch on the Mac. If it is open, turn the **Mac's** Bluetooth off and on |
+| Link code needed | In the Mac's menu choose **Show Link Code…**, then scan it. On Linux, open Unlatch from your apps, and choose **Link a phone again…** if it shows no code |
 | Password needed | Save your Mac password in the app |
+| Bluetooth not allowed | Tap the card and allow it. Android calls it Nearby devices |
+| Almost ready | Setup is not finished. Tap the card to go on |
 | Update needed | The app on the computer is too new for this phone app. Tap **Update now** |
 | Update your computer | The phone app is too new for it. In the Mac's menu choose **Check for Updates…**. On Linux, download the new file and run `./install.sh` again |
-| Off | Turn on **Use Unlatch**. If it goes off again, allow Bluetooth for Unlatch in the phone's settings |
+| Off | Tap the card, or turn on **Use Unlatch** in **Settings**. If it goes off again, allow Bluetooth for Unlatch in the phone's settings |
 
 ## Messages after a failed unlock
 
@@ -24,6 +26,7 @@ Shown at the top of the phone app until the next try, and as a notification.
 |---|---|
 | Computer did not unlock | Mac: the password was typed, but it is still locked. If it repeats, save the password again. Linux: the desktop did not react. See below |
 | Your computer did not answer | The connection dropped, or the answer came too late. Try again |
+| Could not reach your Mac | With several Macs, the keyboard did not get there in time. Tap that Mac on the home screen, wait until it is connected, and try again |
 | Fingerprint expired | The computer took too long to answer. Try again |
 | Caps Lock is on | Turn it off on the Mac |
 | Link your computer again | It has a new link code, or, with Linux, a fingerprint was added to the phone, which destroys the key on purpose. Scan the code again |
@@ -34,7 +37,8 @@ Shown at the top of the phone app until the next try, and as a notification.
 
 | Message | What to do |
 |---|---|
-| Your computer has a different code | Compare it with **Show Link Code…** in the Mac's menu, or the one in the Unlatch window on Linux |
+| Your computer has a different code | Compare it with **Show Link Code…** in the Mac's menu |
+| Your computer refused this code | Linux takes each code once, for 10 minutes, while its window is open and the screen is not locked. Use the one it shows now |
 | This phone could not save the code | Linux needs a fingerprint enrolled on the phone |
 | Your computer did not answer | Open Unlatch on the Mac and keep it near. With version 1.2.0 or older on the Mac, also close the window with the code. You can use the code without checking it: a wrong one shows up at the first unlock |
 
@@ -50,6 +54,6 @@ Shown at the top of the phone app until the next try, and as a notification.
 - **It does not work after a restart of the Mac.** FileVault needs the password typed by hand once.
 - **My password is refused when saving.** It has a character that is not on a US keyboard. The Mac must also use a layout where the keys match the US one.
 - **macOS does not open the app.** Apple has not checked it. Go to System Settings > Privacy & Security and choose **Open Anyway**.
-- **I want to remove the phone app.** Turn off **Use Unlatch** in it first. Otherwise Bluetooth can get stuck.
+- **I want to remove the phone app.** Turn off **Use Unlatch** in its **Settings** first. Otherwise Bluetooth can get stuck.
 - **The phone app says "Update not installed".** Tap **Try again**. If it repeats, look at the reason in **Settings > Activity**.
 - **The Mac app cannot update.** Move it to your Applications folder and open it from there.

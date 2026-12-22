@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One computer in the list of PromptActivity, which has no Compose. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal"
+    android:paddingHorizontal="24dp" android:paddingVertical="8dp">
+    <ImageView
+        android:id="@+id/icon"
+        android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="16dp"
+        android:importantForAccessibility="no" android:tint="?android:attr/textColorSecondary" />
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            android:id="@+id/name"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textAppearance="?android:attr/textAppearanceListItem" />
+        <TextView
+            android:id="@+id/kind"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textAppearance="?android:attr/textAppearanceListItemSecondary" android:textColor="?android:attr/textColorSecondary" />
+    </LinearLayout>
+</LinearLayout>

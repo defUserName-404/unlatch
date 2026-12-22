@@ -39,10 +39,10 @@ build() {
     ditto -c -k --keepParent "$src/mac/build/Unlatch.app" "$out/Unlatch-mac.zip"
 
     echo "release: building $tag for Linux"
-    /usr/bin/python3 -B "$src/linux/tests/test_core.py" >"$out/linux-test.log" 2>&1 || fail "Linux tests failed, see $out/linux-test.log"
+    /usr/bin/python3 -B -m unittest discover -s "$src/linux/tests" >"$out/linux-test.log" 2>&1 || fail "Linux tests failed, see $out/linux-test.log"
     linux=$src/build/unlatch-linux
     mkdir -p "$linux"
-    cp "$src/linux/unlatch.py" "$src/linux/unlatch_core.py" "$src/linux/unlatch_window.py" \
+    cp "$src/linux/unlatch.py" "$src/linux/unlatch_core.py" "$src/linux/unlatch_p256.py" "$src/linux/unlatch_window.py" \
         "$src/linux/unlatch.service" "$src/linux/com.defusername.unlatch.desktop" "$src/linux/install.sh" "$linux/"
     cp "$src/docs/icon.png" "$linux/icon.png"
     echo "$version" >"$linux/VERSION"

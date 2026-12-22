@@ -24,7 +24,7 @@ Debug builds of the phone app can be inspected and allow screenshots. **Never us
 ```sh
 (cd android && ./gradlew :app:testReleaseUnitTest :app:lintRelease)
 (cd mac && swift test)
-python3 linux/tests/test_core.py
+python3 -m unittest discover -s linux/tests
 ```
 
 | Tested automatically | Needs real devices |
@@ -35,7 +35,7 @@ After changing Bluetooth, the vault or the updater, try on real devices: an unlo
 
 ## Trying a build on a phone
 
-Turn off **Use Unlatch** in the app first, and wait until its notification is gone. Installing while it is connected can leave the phone's Bluetooth stuck.
+Turn off **Use Unlatch** in the app's **Settings** first, and wait until its notification is gone. Installing while it is connected can leave the phone's Bluetooth stuck.
 
 ## Logs
 

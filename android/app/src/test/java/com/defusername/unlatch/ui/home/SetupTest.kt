@@ -7,30 +7,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SetupTest {
-    private fun open(setup: Setup) = (1..setup.total).filter(setup::canOpen)
-
     @Test fun oneStepAfterTheOther() {
         var setup = Setup()
-        assertEquals(listOf(1), open(setup))
+        assertEquals(SetupStep.KIND, setup.next)
         setup = setup.copy(macApp = true)
-        assertEquals(listOf(1, 2), open(setup))
-        setup = setup.copy(bluetoothAllowed = true)
-        assertEquals(listOf(1, 3), open(setup))
-        setup = setup.copy(computer = "Mac")
-        assertEquals(listOf(1, 3, 4), open(setup))
+        assertEquals(SetupStep.CONNECT, setup.next)
+        setup = setup.copy(bluetoothAllowed = true, computer = "Mac")
+        assertEquals(SetupStep.LINK, setup.next)
         setup = setup.copy(linked = true)
-        assertEquals(listOf(1, 3, 4, 5), open(setup))
+        assertEquals(SetupStep.PASSWORD, setup.next)
+        assertFalse(setup.complete)
         assertTrue(setup.copy(passwordSaved = true).complete)
     }
 
     @Test fun linuxNeedsNoPassword() {
-        val setup = Setup(Platform.LINUX, macApp = true, bluetoothAllowed = true, computer = "Linux")
-        assertEquals(listOf(1, 3, 4), open(setup))
-        assertTrue(setup.copy(linked = true).complete)
-        assertFalse(setup.copy(platform = Platform.MAC, linked = true).complete)
+        assertTrue(Setup(Platform.LINUX, macApp = true, bluetoothAllowed = true, computer = "Linux", linked = true).complete)
+        assertEquals(5, Setup.steps(Platform.MAC).size)
+        assertEquals(SetupStep.LINK, Setup.steps(Platform.LINUX).last())
     }
 
-    /** Bluetooth was taken away in Android's settings after setup. */
-    @Test fun bluetoothCanBeAllowedAgain() =
-        assertEquals(listOf(1, 2), open(Setup(macApp = true, computer = "Mac", linked = true, passwordSaved = true)))
+    /** Bluetooth was taken away in Android's settings. */
+    @Test fun setupThatIsNotDoneAsksForBluetoothAgain() =
+        assertEquals(SetupStep.CONNECT, Setup(macApp = true, computer = "Mac").next)
+
+    @Test fun setupThatIsDoneStaysDoneWithoutBluetooth() =
+        assertTrue(Setup(macApp = true, computer = "Mac", linked = true, passwordSaved = true).complete)
+
+    /** For example after the fingerprints on the phone changed. */
+    @Test fun whatWasLostComesNext() {
+        val setup = Setup(macApp = true, bluetoothAllowed = true, computer = "Mac", linked = true, passwordSaved = true)
+        assertEquals(SetupStep.LINK, setup.copy(linked = false).next)
+        assertEquals(SetupStep.PASSWORD, setup.copy(passwordSaved = false).next)
+    }
 }

@@ -4,16 +4,28 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import unlatch_core as core
+import unlatch_p256 as p256
 
 CODE = "ABCDEFGHJKLMNPQR"
+KEY = core.reply_key(CODE)
+
+# The example key of RFC 6979, A.2.5, and its signature of core.unlock_text("nonce-1", "challenge-1").
+PUBLIC = (
+    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6"
+    "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
+)
+SIGNED = "3045022100aa5b0c15cd95897fa80eef7ba6d582c7ed143fed15f00283625a02f847e7911c02207bf2537563cf103c22aec5466e338c82996c2bf3108319fb5bf7f01594af9829"
 
 
 class LinkCodeTest(unittest.TestCase):
     def test_signatures_match_the_phone(self):
         """The same values are checked in the phone app's LinkCodeTest, so both sides must agree."""
-        self.assertEqual("d69c0b98143bdcecb66de7c37524b958997e57870fcfc3398d6c883b55141848", core.sign_reply(CODE, "nonce-1", True))
-        self.assertEqual("67ccf96f7ee501a0c97df837349b8cabaffb53857db134f7b6afde1f79e83c57", core.sign_reply(CODE, "nonce-1", False))
-        self.assertEqual("414afde68a28179546e314f43fb65cc1f439076a79ec3ff2e2315b10f0dadbd5", core.sign_unlock(CODE, "nonce-1", "challenge-1"))
+        self.assertEqual("d69c0b98143bdcecb66de7c37524b958997e57870fcfc3398d6c883b55141848", core.sign_reply(KEY, "nonce-1", True))
+        self.assertEqual("67ccf96f7ee501a0c97df837349b8cabaffb53857db134f7b6afde1f79e83c57", core.sign_reply(KEY, "nonce-1", False))
+        self.assertEqual("0255632cb10f3ff4125ea1643c91b7050e49d955c4e5840d9f5f719fe386b57c", core.sign_link(CODE, "nonce-1", PUBLIC))
+        self.assertEqual("469432d16289c0dcf34d71efc5aee948e30d770107959d3ba66fd2bd2ab16fb0", core.sign_linked(CODE, "nonce-1", PUBLIC))
+        self.assertEqual("unlatch-unlock-v2|nonce-1|challenge-1", core.unlock_text("nonce-1", "challenge-1"))
+        self.assertTrue(p256.verify(PUBLIC, core.unlock_text("nonce-1", "challenge-1"), SIGNED))
 
     def test_generated_codes(self):
         self.assertTrue(core.is_code(core.generate_code()))
@@ -60,27 +72,35 @@ class LineBufferTest(unittest.TestCase):
         self.assertEqual(["ok"], buffer.append(b"ok\n"))
 
 
-class UnlockFlowTest(unittest.TestCase):
+class FlowTest(unittest.TestCase):
     def setUp(self):
         self.sent = []
         self.locked = True
         self.unlocks = 0
         self.now = 100.0
-        self.code = CODE
-        self.count = 0
+        self.phone = (PUBLIC, KEY)
+        self.code = None
+        self.saves = True
         self.flow = core.UnlockFlow(
-            self.sent.append, lambda: self.locked, self.unlock, lambda: self.code, lambda: self.now, "1.2.3", self.new_challenge
+            self.sent.append, lambda: self.locked, self.unlock, lambda: self.phone, lambda: self.code, self.link,
+            lambda: self.now, "1.2.3", self.new_challenge,
         )
 
     def unlock(self):
         self.unlocks += 1
 
-    def new_challenge(self):
-        self.count += 1
-        return f"c{self.count}"
+    def link(self, public, reply):
+        if self.saves:
+            self.phone, self.code = (public, reply), None
+        return self.saves
 
-    def ask(self, nonce="n", challenge="c1", code=CODE):
-        return self.flow.received(f"UNLOCK {nonce} {core.sign_unlock(code, nonce, challenge)}")
+    def new_challenge(self):
+        return "challenge-1"
+
+
+class UnlockTest(FlowTest):
+    def ask(self, nonce="nonce-1", signature=SIGNED):
+        return self.flow.received(f"UNLOCK {nonce} {signature}")
 
     def test_says_the_state_once(self):
         self.flow.connected()
@@ -90,8 +110,8 @@ class UnlockFlowTest(unittest.TestCase):
         self.assertEqual(["VERSION 1.2.3", "STATE LOCKED", "STATE UNLOCKED"], self.sent)
 
     def test_unlocks_once_for_a_signed_answer(self):
-        self.flow.received("CHECK n")
-        self.assertEqual(["CHALLENGE n c1", f"REPLY n LOCKED {core.sign_reply(CODE, 'n', True)}"], self.sent)
+        self.flow.received("CHECK nonce-1")
+        self.assertEqual(["CHALLENGE nonce-1 challenge-1", f"REPLY nonce-1 LOCKED {core.sign_reply(KEY, 'nonce-1', True)}"], self.sent)
         self.ask()
         self.assertEqual(1, self.unlocks)
         self.ask()
@@ -100,61 +120,128 @@ class UnlockFlowTest(unittest.TestCase):
     def test_never_unlocks_without_a_challenge(self):
         self.ask()
         self.locked = False
-        self.flow.received("CHECK n")
-        self.assertEqual([f"REPLY n UNLOCKED {core.sign_reply(CODE, 'n', False)}"], self.sent)
+        self.flow.received("CHECK nonce-1")
+        self.assertEqual([f"REPLY nonce-1 UNLOCKED {core.sign_reply(KEY, 'nonce-1', False)}"], self.sent)
         self.locked = True
         self.ask()
         self.assertEqual(0, self.unlocks)
 
-    def test_refuses_wrong_answers(self):
-        for wrong in (
-            dict(code="ABCDEFGHJKLMNPQS"),
-            dict(challenge="c0"),
-            dict(nonce="other"),
-        ):
-            self.count = 0
-            self.flow.received("CHECK n")
+    def test_a_wrong_answer_uses_the_challenge_up(self):
+        for wrong in (dict(nonce="other"), dict(signature=SIGNED[:-1] + "0"), dict(signature=""), dict(signature="é")):
+            self.flow.received("CHECK nonce-1")
             self.ask(**wrong)
-            self.ask()  # A wrong answer uses the challenge up.
-        self.flow.received("CHECK n")
-        self.flow.received(f"UNLOCK n {core.sign_reply(CODE, 'n', True)}")
-        self.flow.received("CHECK n")
-        self.flow.received("UNLOCK n é")
+            self.ask()
+        self.assertEqual(0, self.unlocks)
+
+    def test_a_signature_for_another_challenge_does_not_unlock(self):
+        self.flow._new_challenge = lambda: "challenge-2"
+        self.flow.received("CHECK nonce-1")
+        self.ask()
+        self.assertEqual(0, self.unlocks)
+
+    def test_knowing_the_code_does_not_unlock(self):
+        """Whoever has seen the code can make all of these."""
+        for signature in (
+            core.sign_reply(KEY, "nonce-1", True),
+            core.sign_link(CODE, "nonce-1", PUBLIC),
+            core._sign(core._key("unlatch-unlock-key-v1", CODE), "unlatch-unlock-v1|nonce-1|challenge-1"),  # Enough in test versions.
+        ):
+            self.flow.received("CHECK nonce-1")
+            self.ask(signature=signature)
         self.assertEqual(0, self.unlocks)
 
     def test_refuses_late_answers(self):
-        self.flow.received("CHECK n")
+        self.flow.received("CHECK nonce-1")
         self.now += 10.1
         self.ask()
         self.assertEqual(0, self.unlocks)
 
-    def test_only_the_newest_challenge_counts(self):
-        self.flow.received("CHECK n")
-        self.flow.received("CHECK n")
-        self.ask(challenge="c1")
-        self.assertEqual(0, self.unlocks)
-
     def test_a_new_connection_forgets_the_challenge(self):
-        self.flow.received("CHECK n")
+        self.flow.received("CHECK nonce-1")
         self.flow.connected()
         self.ask()
         self.assertEqual(0, self.unlocks)
 
     def test_does_nothing_if_already_unlocked(self):
-        self.flow.received("CHECK n")
+        self.flow.received("CHECK nonce-1")
         self.locked = False
         self.ask()
         self.assertEqual(0, self.unlocks)
 
-    def test_says_nothing_without_a_code(self):
-        self.code = None
-        self.flow.received("CHECK n")
+    def test_a_removed_phone_cannot_unlock(self):
+        self.flow.received("CHECK nonce-1")
+        self.phone = None
+        self.ask()
+        self.assertEqual(0, self.unlocks)
+
+    def test_says_nothing_without_a_phone(self):
+        self.phone = None
+        self.flow.received("CHECK nonce-1")
         self.assertEqual([], self.sent)
 
     def test_ignores_everything_else(self):
-        for line in ("", "CHECK", "CHECK ", "CHECK a b", "UNLOCK", "UNLOCK n", "VERSION 1.2.3", "unlock n x"):
+        for line in ("", "CHECK", "CHECK ", "CHECK a b", "UNLOCK", "UNLOCK n", "LINK", "LINK n k", "LINK n k s x", "VERSION 1.2.3", "unlock n x"):
             self.assertIsNone(self.flow.received(line))
         self.assertEqual([], self.sent)
+
+
+class LinkTest(FlowTest):
+    def setUp(self):
+        super().setUp()
+        self.phone, self.code, self.locked = None, CODE, False
+
+    def ask(self, code=CODE, public=PUBLIC):
+        return self.flow.received(f"LINK n {public} {core.sign_link(code, 'n', public)}")
+
+    def refused(self):
+        self.assertIsNone(self.phone)
+        self.assertEqual("REFUSED n", self.sent[-1])
+
+    def test_links_a_phone_that_has_seen_the_code(self):
+        self.ask()
+        self.assertEqual((PUBLIC, KEY), self.phone)
+        self.assertEqual([f"LINKED n {core.sign_linked(CODE, 'n', PUBLIC)}"], self.sent)
+
+    def test_the_code_works_once(self):
+        self.ask()
+        self.phone = None
+        self.ask()
+        self.refused()
+
+    def test_not_with_another_code(self):
+        self.ask(code="ABCDEFGHJKLMNPQS")
+        self.refused()
+
+    def test_not_without_a_code_on_the_screen(self):
+        self.code = None
+        self.ask()
+        self.refused()
+
+    def test_not_while_locked(self):
+        self.locked = True
+        self.ask()
+        self.refused()
+
+    def test_nobody_can_swap_the_key_on_the_way(self):
+        other = p256_point(2)
+        self.flow.received(f"LINK n {other} {core.sign_link(CODE, 'n', PUBLIC)}")
+        self.refused()
+
+    def test_not_with_a_key_that_is_none(self):
+        self.ask(public=PUBLIC[:-1] + "8")
+        self.refused()
+
+    def test_not_if_it_cannot_be_saved(self):
+        self.saves = False
+        self.ask()
+        self.refused()
+
+
+def p256_point(times):
+    point = None
+    for _ in range(times):
+        point = p256._add(point, p256.G)
+    return "04%064x%064x" % point
 
 
 if __name__ == "__main__":

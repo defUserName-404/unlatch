@@ -11,6 +11,12 @@ sealed interface MacMessage {
     /** Only from Linux, before a [Reply] with the same nonce: what to sign to unlock it. */
     data class Challenge(val nonce: String, val value: String) : MacMessage
 
+    /** Only from Linux: this phone is linked now. */
+    data class Linked(val nonce: String, val signature: String) : MacMessage
+
+    /** Only from Linux: it did not link this phone, mostly because of a wrong or old code. Not signed. */
+    data class Refused(val nonce: String) : MacMessage
+
     companion object {
         fun parse(line: String): MacMessage? {
             val parts = line.trim().split(' ')
@@ -19,9 +25,16 @@ sealed interface MacMessage {
                 parts.size == 2 && parts[0] == "VERSION" -> Version.parse(parts[1])?.let(::AppVersion)
                 parts.size == 4 && parts[0] == "REPLY" -> lockWord(parts[2])?.let { Reply(parts[1], it, parts[3]) }
                 parts.size == 3 && parts[0] == "CHALLENGE" -> Challenge(parts[1], parts[2])
+                parts.size == 3 && parts[0] == "LINKED" -> Linked(parts[1], parts[2])
+                parts.size == 2 && parts[0] == "REFUSED" -> Refused(parts[1])
                 else -> null
             }
         }
+
+        fun check(nonce: String) = "CHECK $nonce"
+
+        /** Asks Linux to link this phone. */
+        fun link(nonce: String, public: String, signature: String) = "LINK $nonce $public $signature"
 
         fun unlock(nonce: String, signature: String) = "UNLOCK $nonce $signature"
 
