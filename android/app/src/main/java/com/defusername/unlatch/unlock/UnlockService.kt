@@ -52,7 +52,7 @@ class UnlockService : Service(), Updater.Host {
     private lateinit var channel: MacChannel
     private lateinit var vault: PasswordVault
     private lateinit var adapter: BluetoothAdapter
-    private val auth = HelperAuth()
+    private lateinit var auth: HelperAuth
     @Volatile private var stopping = false
     private var updating = false
     private var switching = false
@@ -109,8 +109,9 @@ class UnlockService : Service(), Updater.Host {
         startForeground(STATUS_ID, statusNotification())
         thread = HandlerThread("unlock").apply { start() }
         handler = Handler(thread.looper)
-        vault = PasswordVault(this)
         val settings = Settings(this)
+        vault = PasswordVault(this, settings.current)
+        auth = HelperAuth(settings.current)
         adapter = getSystemService(BluetoothManager::class.java).adapter
         createLinks(settings)
         registerReceiver(phoneUnlocked, IntentFilter(Intent.ACTION_USER_PRESENT))

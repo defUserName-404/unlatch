@@ -5,16 +5,34 @@ import android.content.Context
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    /** Bluetooth address of the one computer this phone will ever type to. */
-    val computer: String? get() = prefs.getString("computer", null)
-    val computerName: String? get() = prefs.getString("computerName", null)
+    val computers: List<Computer> get() = prefs.getString("computers", null)?.let(Computer::read) ?: listOfNotNull(onlyComputer())
 
-    /** Before Linux was supported, it was always a Mac. */
-    val platform: Platform get() = if (prefs.getBoolean("linux", false)) Platform.LINUX else Platform.MAC
+    /** From versions that knew one computer. Read like this until the list is saved for the first time. */
+    private fun onlyComputer(): Computer? {
+        if (!prefs.contains("computer") && !prefs.contains("linux")) return null
+        return Computer(
+            Computer.FIRST, if (prefs.getBoolean("linux", false)) Platform.LINUX else Platform.MAC,
+            prefs.getString("computer", null), prefs.getString("computerName", null), prefs.getBoolean("firstTry", false),
+        )
+    }
+
+    /** The one computer in use, or the one that setup will fill in. */
+    val current: Computer get() = computers.firstOrNull() ?: Computer(Computer.FIRST)
+
+    /** The service and the screens both do this, on different threads. */
+    private fun changeCurrent(change: (Computer) -> Computer) = synchronized(LOCK) {
+        val changed = change(current)
+        prefs.edit().putString("computers", Computer.write(listOf(changed) + computers.drop(1)))
+            .remove("computer").remove("computerName").remove("linux").remove("firstTry").apply()
+    }
+
+    /** Bluetooth address of the one computer this phone will ever type to. */
+    val computer: String? get() = current.address
+    val computerName: String? get() = current.name
+    val platform: Platform get() = current.platform
 
     /** Another kind of computer is another computer, so the chosen one is forgotten. */
-    fun choosePlatform(platform: Platform) =
-        prefs.edit().putBoolean("linux", platform == Platform.LINUX).remove("computer").remove("computerName").apply()
+    fun choosePlatform(platform: Platform) = changeCurrent { it.copy(platform = platform, address = null, name = null) }
 
     /** False after the user turns Unlatch off, so nothing starts it again behind their back. */
     var enabled: Boolean
@@ -33,8 +51,8 @@ class Settings(context: Context) {
 
     /** True from the end of setup until the first unlock works. */
     var firstTry: Boolean
-        get() = prefs.getBoolean("firstTry", false)
-        set(value) = prefs.edit().putBoolean("firstTry", value).apply()
+        get() = current.firstTry
+        set(value) = changeCurrent { it.copy(firstTry = value) }
 
     var tileAdded: Boolean
         get() = prefs.getBoolean("tileAdded", false)
@@ -54,6 +72,9 @@ class Settings(context: Context) {
         get() = prefs.getString("macVersionSeen", null)
         set(value) = prefs.edit().putString("macVersionSeen", value).apply()
 
-    fun chooseComputer(address: String, name: String) =
-        prefs.edit().putString("computer", address).putString("computerName", name).apply()
+    fun chooseComputer(address: String, name: String) = changeCurrent { it.copy(address = address, name = name) }
+
+    private companion object {
+        val LOCK = Any()
+    }
 }

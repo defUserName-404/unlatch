@@ -67,8 +67,8 @@ class MainActivity : ComponentActivity(), HomeActions {
     private enum class Screen(val secret: Boolean = false) { HOME, SETTINGS, MAC_APP, COMPUTER, CODE(true), SCAN(true), PASSWORD(true), ACTIVITY }
 
     private val settings by lazy { Settings(this) }
-    private val vault by lazy { PasswordVault(this) }
-    private val auth by lazy { HelperAuth() }
+    private val vault by lazy { PasswordVault(this, settings.current) }
+    private val auth by lazy { HelperAuth(settings.current) }
     private val adapter by lazy { getSystemService(BluetoothManager::class.java).adapter }
 
     private var screen by mutableStateOf(Screen.HOME)
