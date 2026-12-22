@@ -82,7 +82,7 @@ Everything runs on the main thread, except unpacking and checking an update.
 | `com.defusername.unlatch.desktop` | The entry among the apps |
 | `install.sh` | Installs into `~/.local`, or removes |
 
-It uses the system's own Python its GObject package and GTK 4, and nothing else.
+It uses the system's own Python, its GObject package and GTK 4, and nothing else.
 
 ## Decisions worth knowing
 

@@ -6,7 +6,7 @@ Unlock your Mac or Linux computer with the fingerprint sensor on your Android ph
 
 With your phone unlocked, in any app, swipe down and tap Unlatch, then touch the sensor. Your computer unlocks. If it is not connected, the app opens and says why.
 
-![Home, adding a computer, the page of a computer, and home in dark mode](docs/screens.png)
+![Home with a locked Mac and a Linux computer, adding a computer, the page of a computer, and settings](docs/screens.png)
 
 > **Status: early.** It works on a Mac mini M4 (macOS 27) with a Redmi Note 11 Pro (Android 13), about 2.5 seconds from fingerprint to unlocked. Not tested yet: waking from sleep, a dark screen, long use. **Linux support is new, and has been tried on one computer.**
 
