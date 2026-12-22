@@ -29,7 +29,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.defusername.unlatch.core.LinkTest
+import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.protocol.LinkCode
+import com.defusername.unlatch.protocol.LinkKeys
 import com.defusername.unlatch.ui.components.MainButton
 import com.defusername.unlatch.ui.components.SecondButton
 import com.defusername.unlatch.ui.components.TaskPage
@@ -44,15 +46,16 @@ private val CodeGroups = OutputTransformation {
 }
 
 /**
- * [onSave] gets the key made from a complete code, and [test] then says what the Mac thinks of it.
+ * [onSave] gets the keys made from a complete code, and [test] then says what the computer thinks of it.
  * [scanned] is a code from the QR picture, which is tried by itself.
  */
 @Composable
 fun CodeScreen(
-    scanned: String?, test: LinkTest, onSave: (ByteArray) -> Unit, onSaveUnchecked: (ByteArray) -> Unit, onScan: () -> Unit, onBack: () -> Unit,
+    platform: Platform, scanned: String?, test: LinkTest, onSave: (LinkKeys) -> Unit, onSaveUnchecked: (LinkKeys) -> Unit, onScan: () -> Unit, onBack: () -> Unit,
 ) = TaskPage(
-    "Link your Mac",
-    "On your Mac, click Unlatch in the menu bar, then Show Link Code. It proves that messages come from your Mac.",
+    "Link your computer",
+    (if (platform == Platform.MAC) "On your Mac, click Unlatch in the menu bar, then Show Link Code. "
+    else "On your computer, open Unlatch from your apps. Its window shows the code. ") + "It proves that messages come from your computer.",
     onBack,
 ) {
     val code = remember { TextFieldState(scanned.orEmpty()) }
@@ -61,11 +64,11 @@ fun CodeScreen(
     val checking = test == LinkTest.CHECKING
     val result = if (code.text.toString() == tried) test else LinkTest.NONE // Not about a code that was changed since.
 
-    fun use(save: (ByteArray) -> Unit) {
-        val key = LinkCode.keyFrom(code.text)
-        unknownLetter = key == null
+    fun use(save: (LinkKeys) -> Unit) {
+        val keys = LinkCode.keysFrom(code.text)
+        unknownLetter = keys == null
         tried = code.text.toString()
-        if (key != null) save(key)
+        if (keys != null) save(keys)
     }
     LaunchedEffect(Unit) { if (scanned != null) use(onSave) }
     DisposableEffect(Unit) { onDispose { code.clearText() } }
@@ -78,8 +81,9 @@ fun CodeScreen(
     )
     val problem = when {
         unknownLetter && code.text.toString() == tried -> "That code has a letter Unlatch never uses. Check it again."
-        result == LinkTest.WRONG -> "Your Mac has a different code. Check it again."
-        result == LinkTest.NO_ANSWER -> "Your Mac did not answer. Check that Unlatch is open on it, and that it is near and awake."
+        result == LinkTest.WRONG -> "Your computer has a different code. Check it again."
+        result == LinkTest.NO_ANSWER -> "Your computer did not answer. Check that Unlatch is open on it, and that it is near and awake."
+        result == LinkTest.NOT_SAVED -> "This phone could not save the code. Add a fingerprint in its settings, then try again."
         else -> null
     }
     OutlinedTextField(
@@ -95,7 +99,7 @@ fun CodeScreen(
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
     )
     SecondButton(
-        if (checking) "Checking with your Mac…" else if (result == LinkTest.NO_ANSWER) "Try again" else "Link",
+        if (checking) "Checking with your computer…" else if (result == LinkTest.NO_ANSWER || result == LinkTest.NOT_SAVED) "Try again" else "Link",
         !checking && code.text.length == LinkCode.LENGTH,
     ) { use(onSave) }
     if (result == LinkTest.NO_ANSWER) {

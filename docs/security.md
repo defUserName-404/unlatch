@@ -6,7 +6,9 @@
 |---|---|---|
 | Mac password | Phone, app storage | AES-256-GCM with a key in Android Keystore. The key opens for 15 seconds after a fingerprint, and is destroyed when a new fingerprint is enrolled |
 | Link key | Phone, Android Keystore | Can be used to check signatures, but not read |
+| Unlock key, only for Linux | Phone, Android Keystore | Cannot be read. Opens for 15 seconds after a fingerprint, and is destroyed when a new fingerprint is enrolled |
 | Link code | Mac, `~/Library/Application Support/Unlatch/link-code` | Readable only by your user account |
+| Link code | Linux, `~/.config/unlatch/link-code` | Readable only by your user account |
 | Release signing keys | The developer's Mac, `~/.unlatch-release` | See [releasing.md](releasing.md) |
 
 The password is never logged, backed up or sent to the Mac app. On the phone, the screens for the password and link code cannot be captured in release builds.
@@ -20,10 +22,16 @@ The password is never logged, backed up or sent to the Mac app. On the phone, th
 - **A fake update.** Android accepts only an app signed with the same key. The Mac app checks the same thing before replacing itself. Neither installs an older version.
 - **A new fingerprint added by someone who knows your phone's PIN** does not open the password, because it destroys the key.
 
+## What is different on Linux
+
+- **The link code alone is enough to unlock.** On a Mac it only proves what the Mac says. On Linux, someone who has read it, and has a device paired with the computer, can open the lock screen. If someone may have seen it, choose **Make a new code…** in the Unlatch window, link the phone again, and unpair devices you do not know.
+- **No password is involved**, on the phone or over Bluetooth.
+- **Downloads are not checked.** The Linux files are not signed, and do not update themselves.
+
 ## What it does not protect against
 
-- **Someone who can unlock your phone with a fingerprint** can unlock your Mac.
-- **Weak Bluetooth.** The password travels as key presses, protected by Bluetooth's own encryption, as with any wireless keyboard.
+- **Someone who can unlock your phone with a fingerprint** can unlock your computer.
+- **Weak Bluetooth.** The Mac password travels as key presses, protected by Bluetooth's own encryption, as with any wireless keyboard.
 - **Malware on your Mac account.** It can read the link code, and then answer "locked" when the Mac is not.
 - **A very short gap.** If the Mac is unlocked another way in the moment between its answer and the typing, the password goes to whatever app is in front.
 
@@ -37,6 +45,7 @@ The password is never logged, backed up or sent to the Mac app. On the phone, th
 | Phone | Internet, install apps | Only for updates from this repository |
 | Phone | Run at startup | Starts again after a restart, if it was on |
 | Mac | Bluetooth | Talking to the phone |
+| Linux | None beyond your own account | It asks BlueZ and logind, which allow this to every user for their own session |
 
 The Mac app needs no Accessibility, Screen Recording or Full Disk Access permission.
 

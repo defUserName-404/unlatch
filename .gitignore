@@ -6,6 +6,9 @@
 build/
 local.properties
 
+# Linux
+__pycache__/
+
 # Mac
 .build/
 .swiftpm/

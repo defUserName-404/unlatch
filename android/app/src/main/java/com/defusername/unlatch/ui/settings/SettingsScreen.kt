@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.UpdateState
 import com.defusername.unlatch.core.UpdateState.Step
 import com.defusername.unlatch.ui.components.Group
@@ -15,6 +16,7 @@ import com.defusername.unlatch.ui.components.Rule
 import com.defusername.unlatch.ui.components.SmallButton
 
 interface SettingsActions {
+    fun getMacApp()
     fun chooseComputer()
     fun savePassword()
     fun enterCode()
@@ -24,19 +26,23 @@ interface SettingsActions {
     fun allowUpdates()
 }
 
-/** The "Unlock Mac" tile. Before Android 13, an app cannot ask to add it. */
+/** The "Unlock computer" tile. Before Android 13, an app cannot ask to add it. */
 enum class TileState { ADDED, CAN_ADD, ADD_BY_HAND }
 
 /** [mayUpdate] is false until the user lets this app install its own updates. */
 @Composable
 fun SettingsScreen(
-    computer: String?, tile: TileState, update: UpdateState, version: String, mayUpdate: Boolean, actions: SettingsActions, onBack: () -> Unit,
+    platform: Platform, computer: String?, tile: TileState, update: UpdateState, version: String, mayUpdate: Boolean, actions: SettingsActions, onBack: () -> Unit,
 ) = Page("Settings", onBack) {
     Group {
         LinkLine("Computer", computer, actions::chooseComputer)
         Rule()
-        LinkLine("Mac password", "Saved", actions::savePassword)
+        LinkLine("Kind of computer", if (platform == Platform.MAC) "Mac" else "Linux", actions::getMacApp)
         Rule()
+        if (platform == Platform.MAC) {
+            LinkLine("Mac password", "Saved", actions::savePassword)
+            Rule()
+        }
         LinkLine("Link code", "Saved", actions::enterCode)
     }
     Spacer(Modifier.height(16.dp))
@@ -46,7 +52,7 @@ fun SettingsScreen(
             when (tile) {
                 TileState.ADDED -> "Added"
                 TileState.CAN_ADD -> "Unlock from any app"
-                TileState.ADD_BY_HAND -> "Edit your tiles and add Unlock Mac"
+                TileState.ADD_BY_HAND -> "Edit your tiles and add Unlock computer"
             },
         ) { if (tile == TileState.CAN_ADD) SmallButton("Add tile", actions::addTile) }
         Rule()

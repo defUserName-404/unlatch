@@ -8,7 +8,7 @@ import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.unlock.PromptActivity
 
-/** "Unlock Mac" in Quick Settings: swipe down in any app, tap, touch the sensor. */
+/** "Unlock computer" in Quick Settings: swipe down in any app, tap, touch the sensor. */
 class UnlockTile : TileService() {
     override fun onTileAdded() { Settings(this).tileAdded = true }
     override fun onTileRemoved() { Settings(this).tileAdded = false }

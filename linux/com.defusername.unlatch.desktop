@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Unlatch
+Comment=Unlock this computer with your phone
+Exec="@APP@/unlatch.py"
+Icon=com.defusername.unlatch
+Categories=Utility;
+Keywords=phone;unlock;fingerprint;bluetooth;

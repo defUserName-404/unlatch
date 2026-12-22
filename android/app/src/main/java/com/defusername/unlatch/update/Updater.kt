@@ -12,6 +12,7 @@ import com.defusername.unlatch.BuildConfig
 import com.defusername.unlatch.MainActivity
 import com.defusername.unlatch.R
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.EventType
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.UpdateState
 import com.defusername.unlatch.core.UpdateState.Step
@@ -110,7 +111,7 @@ object Updater {
                     else tellReady(context)
             }
         } catch (e: IOException) {
-            EventLog.add("Could not check for updates: ${e.message}")
+            EventLog.add(EventType.PROBLEM, "Could not check for updates: ${e.message}")
             state.value = UpdateState(Step.CHECK_FAILED)
         }
     }
@@ -118,7 +119,7 @@ object Updater {
     fun install(context: Context) = inBackground { installNow(context, userIsHere = true) }
 
     fun failed(why: String) {
-        EventLog.add("Update not installed: $why")
+        EventLog.add(EventType.PROBLEM, "Update not installed: $why")
         state.value = UpdateState(Step.INSTALL_FAILED, state.value.version)
         host?.resumeAfterUpdate()
     }
@@ -130,7 +131,7 @@ object Updater {
 
     fun needsTap(context: Context) {
         Settings(context).updatesNeedTap = true
-        EventLog.add("The update waits for a tap")
+        EventLog.add(EventType.APP, "The update waits for a tap")
         state.value = UpdateState(Step.READY, state.value.version)
         host?.resumeAfterUpdate()
         tellReady(context)

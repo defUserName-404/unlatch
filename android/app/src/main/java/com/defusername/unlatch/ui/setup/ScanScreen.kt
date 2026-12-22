@@ -28,10 +28,10 @@ import com.defusername.unlatch.protocol.LinkCode
 import com.defusername.unlatch.ui.components.TaskPage
 import java.util.concurrent.Executors
 
-/** Reads the Mac's QR code. Pictures are checked in memory on this phone and never stored. */
+/** Reads the computer's QR code. Pictures are checked in memory on this phone and never stored. */
 @Composable
 fun ScanScreen(onCode: (String) -> Unit, onBack: () -> Unit) =
-    TaskPage("Scan the QR code", "Point the camera at the QR code on your Mac.", onBack) {
+    TaskPage("Scan the QR code", "Point the camera at the QR code on your computer.", onBack) {
         val context = LocalContext.current
         val lifecycle = LocalLifecycleOwner.current
         val view = remember {

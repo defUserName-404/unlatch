@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the status at the top of the phone app, and **Settings > Activity** for what happened recently.
+Start with the status at the top of the phone app, and **Settings > Activity** for what happened recently. Tap **Problems** there to see only what went wrong.
 
 ## What the phone says
 
@@ -8,12 +8,12 @@ Start with the status at the top of the phone app, and **Settings > Activity** f
 |---|---|
 | Bluetooth is off | Turn it on |
 | Bluetooth is stuck | Turn the phone's Bluetooth off and on. This can happen if the app was removed or replaced while connected |
-| Mac not connected | Check that the Mac is awake, near, and has Bluetooth on. If it stays, check that the phone and Mac are still paired |
-| Waiting for the Mac app | Open Unlatch on the Mac. If it is open, turn the **Mac's** Bluetooth off and on |
-| Link code needed | In the Mac's menu choose **Show Link Code…**, then scan it |
+| Computer not connected | Check that it is awake, near, and has Bluetooth on. If it stays, check that the phone and computer are still paired. On Linux, also check `systemctl --user status unlatch` |
+| Waiting for your computer | Open Unlatch on the Mac. If it is open, turn the **Mac's** Bluetooth off and on |
+| Link code needed | In the Mac's menu choose **Show Link Code…**, then scan it. On Linux, open Unlatch from your apps |
 | Password needed | Save your Mac password in the app |
-| Update needed | The Mac app is too new for this phone app. Tap **Update now** |
-| Update your Mac app | The phone app is too new for the Mac app. In the Mac's menu choose **Check for Updates…** |
+| Update needed | The app on the computer is too new for this phone app. Tap **Update now** |
+| Update your computer | The phone app is too new for it. In the Mac's menu choose **Check for Updates…**. On Linux, download the new file and run `./install.sh` again |
 | Off | Turn on **Use Unlatch**. If it goes off again, allow Bluetooth for Unlatch in the phone's settings |
 
 ## Messages after a failed unlock
@@ -22,11 +22,11 @@ Shown at the top of the phone app until the next try, and as a notification.
 
 | Message | Why |
 |---|---|
-| Mac did not unlock | The password was typed, but the Mac is still locked. If it repeats, save the password again |
-| Your Mac did not answer | The connection dropped, or the answer came too late. Try again |
-| Fingerprint expired | The Mac took too long to answer. Try again |
+| Computer did not unlock | Mac: the password was typed, but it is still locked. If it repeats, save the password again. Linux: the desktop did not react. See below |
+| Your computer did not answer | The connection dropped, or the answer came too late. Try again |
+| Fingerprint expired | The computer took too long to answer. Try again |
 | Caps Lock is on | Turn it off on the Mac |
-| Link your Mac again | The Mac has a new link code. Scan it again |
+| Link your computer again | It has a new link code, or, with Linux, a fingerprint was added to the phone, which destroys the key on purpose. Scan the code again |
 | No Mac password saved | Save it in the app |
 | Save your Mac password again | A fingerprint was added to the phone, which destroys the saved password on purpose |
 
@@ -34,8 +34,16 @@ Shown at the top of the phone app until the next try, and as a notification.
 
 | Message | What to do |
 |---|---|
-| Your Mac has a different code | Compare it with **Show Link Code…** in the Mac's menu |
-| Your Mac did not answer | Open Unlatch on the Mac and keep it near. With version 1.2.0 or older on the Mac, also close the window with the code. You can use the code without checking it: a wrong one shows up at the first unlock |
+| Your computer has a different code | Compare it with **Show Link Code…** in the Mac's menu, or the one in the Unlatch window on Linux |
+| This phone could not save the code | Linux needs a fingerprint enrolled on the phone |
+| Your computer did not answer | Open Unlatch on the Mac and keep it near. With version 1.2.0 or older on the Mac, also close the window with the code. You can use the code without checking it: a wrong one shows up at the first unlock |
+
+## Linux
+
+- **What happened?** `journalctl --user -u unlatch` lists every question and answer.
+- **It says "Told the desktop to unlock", but nothing happens.** Lock the screen, then run `loginctl unlock-session` with your session's number from `loginctl`, for example over SSH. If that does not open it either, this lock screen does not support it.
+- **The phone always says that the computer is unlocked.** The desktop does not tell logind that it is locked. GNOME and KDE Plasma do.
+- **The window says that Unlatch is not running.** `systemctl --user restart unlatch` starts it, and the journal above says why it stopped.
 
 ## Other questions
 
