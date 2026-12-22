@@ -12,6 +12,10 @@ final class UnlockFlow {
     private let link: PhoneLink
     private let code: String?
     private var announced: Bool?
+    /// Nil until the phone has said it on this connection. Not signed: only for what the menu shows and
+    /// for looking for an update.
+    private(set) var phoneVersion: Version?
+    var onPhoneVersion: (Version) -> Void = { _ in }
 
     init(link: PhoneLink, code: String?) {
         self.link = link
@@ -19,7 +23,10 @@ final class UnlockFlow {
     }
 
     func start() {
-        link.onOpen = { [weak self] in self?.announced = nil }
+        link.onOpen = { [weak self] in
+            self?.announced = nil
+            self?.phoneVersion = nil
+        }
         link.onLine = { [weak self] in self?.received($0) }
     }
 
@@ -35,8 +42,12 @@ final class UnlockFlow {
         link.send(message)
     }
 
-    /// The phone got a fingerprint and is about to type: turn the screen on, then answer.
     private func received(_ line: String) {
+        if let version = Wire.phoneVersion(line) {
+            phoneVersion = version
+            onPhoneVersion(version)
+        }
+        // The phone got a fingerprint and is about to type: turn the screen on, then answer.
         guard let nonce = Wire.checkNonce(line) else { return }
         let wait = MacState.isLocked() && MacState.isScreenOff() ? Self.wakeSeconds : 0
         if MacState.isLocked() { MacState.wakeScreen() }

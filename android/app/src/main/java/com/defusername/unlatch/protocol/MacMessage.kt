@@ -19,6 +19,9 @@ sealed interface MacMessage {
             }
         }
 
+        /** Tells the Mac app which version this is. Mac apps up to 1.1.0 ignore it. */
+        fun version(version: Version) = "VERSION $version"
+
         private fun lockWord(word: String): Boolean? = when (word) {
             "LOCKED" -> true
             "UNLOCKED" -> false

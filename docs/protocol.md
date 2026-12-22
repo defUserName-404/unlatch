@@ -16,13 +16,22 @@ UTF-8 text, one message per line, ending in `\n`.
 |---|---|---|---|
 | Mac | `VERSION 1.2.3` | The Mac app's version. Sent once per connection, before the first `STATE`. Not sent by development builds | no |
 | Mac | `STATE LOCKED` or `STATE UNLOCKED` | Sent after connecting, and whenever it changes | no |
+| Phone | `VERSION 1.2.3` | The phone app's version. Sent once per connection, after the first `STATE`. Not sent by development builds, or by versions up to 1.1.0 | no |
 | Phone | `CHECK <nonce>` | Are you locked right now? Sent after a fingerprint | no |
 | Mac | `REPLY <nonce> LOCKED <signature>`, or `UNLOCKED` | The answer to that question | yes |
 
-- Unsigned messages only change what the phone shows, or make it look for an update. They can never make it type.
+- Unsigned messages only change what the apps show, make them look for an update, or stop an unlock. They can never make the phone type.
 - The nonce is a random UUID, used once.
 - Unknown lines are ignored, so a new message does not break an older app.
 - A line from the Mac must fit in one Bluetooth packet, which holds 127 bytes by default. The longest, `REPLY`, takes 117.
+
+## Which versions work together
+
+Two apps work together if the first number of their versions is the same. If it differs, the phone does not unlock the Mac, and both apps say which one needs an update.
+
+- Raise the first number only when an older app can no longer understand the newer one.
+- **Never change the `VERSION` line, the service UUID, or the order `VERSION`, `STATE`.** They are how an old app finds out that it is too old.
+- An app that sends no version counts as working: a development build, or a Mac app up to 1.0.1.
 
 ## Link code and signature
 

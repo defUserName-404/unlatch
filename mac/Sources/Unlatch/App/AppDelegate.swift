@@ -11,12 +11,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let link = PhoneLink()
     private let updater = Updater()
     private lazy var flow = UnlockFlow(link: link, code: code)
-    private lazy var menu = StatusMenu(link: link, updater: updater, code: code)
+    private lazy var menu = StatusMenu(link: link, flow: flow, updater: updater, code: code)
     private var timer: Timer?
     private var quitSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_: Notification) {
         log.notice("Started, link code \(self.code == nil ? "unavailable" : "loaded", privacy: .public)")
+        flow.onPhoneVersion = { [weak self] in self?.updater.phoneHas($0) }
         flow.start()
         menu.show()
 

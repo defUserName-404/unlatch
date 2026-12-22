@@ -22,9 +22,11 @@ import com.defusername.unlatch.bluetooth.HidKeyboard
 import com.defusername.unlatch.bluetooth.MacChannel
 import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.Problem
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.protocol.MacMessage
+import com.defusername.unlatch.protocol.Version
 import com.defusername.unlatch.security.HelperAuth
 import com.defusername.unlatch.security.PasswordVault
 import com.defusername.unlatch.security.UnlockPolicy
@@ -48,14 +50,15 @@ class UnlockService : Service(), Updater.Host {
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var macLocked = false
     private var typed = false
+    private var unlocking = false
+    private var greeted = false
+    private var macVersion: Version? = null
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
 
     /** Only reconnects. Unlocking the phone never unlocks the Mac by itself. */
     private val phoneUnlocked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            handler.post {
-                if (!keyboard.isConnected) keyboard.connectNow() else if (!channel.isConnected) channel.setComputerNear(true)
-            }
+            handler.post(::connectAgain)
         }
     }
 
@@ -66,13 +69,9 @@ class UnlockService : Service(), Updater.Host {
     }
 
     private val checkResult = Runnable {
+        unlocking = false
         if (macLocked || !channel.isConnected) {
-            if (typed) {
-                notifyUser("Mac did not unlock", "Tap to try again. If it keeps failing, save your password again.", openPrompt())
-            } else {
-                notifyUser("Your Mac did not answer", "Tap to try again.", openPrompt())
-            }
-            EventLog.add(if (typed) "Mac did not unlock" else "The Mac did not answer")
+            fail(if (typed) Problem.NOT_UNLOCKED else Problem.NO_ANSWER)
         }
     }
 
@@ -107,7 +106,7 @@ class UnlockService : Service(), Updater.Host {
 
     private fun createLinks(settings: Settings) {
         keyboard = HidKeyboard(this, adapter, handler, settings::computer, ::onKeyboardChanged)
-        channel = MacChannel(adapter, handler, settings::computer, ::onLine, ::refreshStatus)
+        channel = MacChannel(adapter, handler, settings::computer, ::onLine, ::onChannelChanged)
     }
 
     private fun startLinks() {
@@ -124,6 +123,7 @@ class UnlockService : Service(), Updater.Host {
     private fun pauseLinks(done: () -> Unit) {
         updating = true
         handler.removeCallbacks(checkResult)
+        unlocking = false
         handler.removeCallbacks(resumeLinks) // Left over from an earlier try; it must not end this one.
         refreshStatus()
         channel.stop()
@@ -134,6 +134,7 @@ class UnlockService : Service(), Updater.Host {
     private val resumeLinks = Runnable {
         if (!updating || stopping) return@Runnable
         updating = false
+        Updater.gaveUp()
         createLinks(Settings(this))
         startLinks()
     }
@@ -152,6 +153,7 @@ class UnlockService : Service(), Updater.Host {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_RECONNECT -> handler.post { channel.close(); keyboard.connectNow() }
+            ACTION_TRY_AGAIN -> handler.post(::connectAgain)
             ACTION_REFRESH -> handler.post(::refreshStatus)
             ACTION_UNLOCK -> handler.post(::askMac)
         }
@@ -162,6 +164,8 @@ class UnlockService : Service(), Updater.Host {
         stopping = true
         if (Updater.host === this) Updater.host = null
         Status.current.value = Status.OFF
+        Status.macVersion.value = null
+        Problem.current.value = null
         unregisterReceiver(phoneUnlocked)
         unregisterReceiver(bluetoothChanged)
         channel.stop()
@@ -181,7 +185,7 @@ class UnlockService : Service(), Updater.Host {
         when (val message = MacMessage.parse(line)) {
             is MacMessage.State -> onMacState(message.locked)
             is MacMessage.Reply -> onReply(message)
-            is MacMessage.AppVersion -> Updater.macHas(applicationContext, message.version)
+            is MacMessage.AppVersion -> onMacVersion(message.version)
             null -> EventLog.add("Ignored an unknown message from the Mac app")
         }
     }
@@ -189,11 +193,36 @@ class UnlockService : Service(), Updater.Host {
     private fun onReply(reply: MacMessage.Reply) {
         if (!auth.isGenuine(reply)) {
             EventLog.add("Refused a reply without the right link code")
-            fail("Link your Mac again", "Its link code has changed. Tap to open Unlatch.", openApp())
+            fail(Problem.LINK_CHANGED)
             return
         }
         if (policy.mayType(reply, now())) typeNow()
     }
+
+    /** Without waiting for the next regular try. */
+    private fun connectAgain() {
+        if (updating) return
+        if (!keyboard.isConnected) keyboard.connectNow() else if (!channel.isConnected) channel.setComputerNear(true)
+    }
+
+    private fun onChannelChanged() {
+        greeted = false
+        macVersion = null // Every connection starts with the version, unless the Mac app is too old to say it.
+        Status.macVersion.value = null
+        refreshStatus()
+    }
+
+    /** Not signed, so it may stop an unlock and start a look at GitHub, but never allow anything. */
+    private fun onMacVersion(version: Version) {
+        macVersion = version
+        Status.macVersion.value = version.toString()
+        Updater.macHas(applicationContext, version)
+        refreshStatus()
+        // Nothing works until this phone has the update, so do not wait for the Mac to be unlocked.
+        if (Status.current.value == Status.PHONE_TOO_OLD) Updater.updateIfDue(applicationContext)
+    }
+
+    private fun macWorksWithThis() = macVersion?.worksWith(Updater.current) ?: true
 
     private fun onKeyboardChanged() {
         channel.setComputerNear(keyboard.isConnected)
@@ -208,11 +237,15 @@ class UnlockService : Service(), Updater.Host {
             keyboard.isStuck -> Status.BLUETOOTH_STUCK
             !keyboard.isConnected -> Status.MAC_AWAY
             !channel.isConnected -> Status.HELPER_AWAY
+            !macWorksWithThis() -> if (macVersion!! > Updater.current) Status.PHONE_TOO_OLD else Status.MAC_TOO_OLD
             !auth.isLinked() -> Status.NOT_LINKED
             !vault.hasPassword() -> Status.NO_PASSWORD
+            macLocked && unlocking -> Status.UNLOCKING
             macLocked -> Status.LOCKED
             else -> Status.READY
         }
+        // The status now says something more useful than the last failure does.
+        if (status != Status.LOCKED && status != Status.NO_PASSWORD) Problem.current.value = null
         if (status == Status.current.value) return
         Status.current.value = status
         EventLog.add(status.title)
@@ -220,8 +253,13 @@ class UnlockService : Service(), Updater.Host {
     }
 
     private fun onMacState(locked: Boolean) {
+        if (!greeted) { // Not right after connecting: hearing from the Mac app shows that it is listening.
+            greeted = true
+            if (!Updater.current.isDevelopment) channel.send(MacMessage.version(Updater.current))
+        }
         macLocked = locked
         if (!locked) {
+            unlocking = false
             handler.removeCallbacks(checkResult)
             notifications.cancel(REQUEST_ID)
             Updater.updateIfDue(applicationContext)
@@ -232,18 +270,22 @@ class UnlockService : Service(), Updater.Host {
     /** Step 1, after a fingerprint: ask the Mac to wake up and confirm that it is locked right now. */
     private fun askMac() {
         if (keyguard.isDeviceLocked) return
+        if (!macWorksWithThis()) return // The status says which app needs an update.
         typed = false
+        unlocking = true
+        Problem.current.value = null
+        refreshStatus()
         notifications.cancel(REQUEST_ID)
         handler.removeCallbacks(checkResult)
         handler.postDelayed(checkResult, RESULT_WAIT_MS)
-        channel.send("CHECK ${policy.fingerprintGiven(now())}")
+        if (!channel.send("CHECK ${policy.fingerprintGiven(now())}")) fail(Problem.NO_ANSWER)
     }
 
     /** Step 2: the Mac has just confirmed. */
     private fun typeNow() {
         if (keyguard.isDeviceLocked) return
         if (keyboard.capsLockOn) {
-            fail("Caps Lock is on", "Turn it off on your Mac, then tap to try again.", openPrompt())
+            fail(Problem.CAPS_LOCK)
             return
         }
         when (val result = vault.open()) {
@@ -256,26 +298,32 @@ class UnlockService : Service(), Updater.Host {
                 typed = true
                 EventLog.add(if (sent) "Password typed" else "Typing failed partway, Enter not pressed")
             }
-            PasswordVault.Result.Closed -> fail("Fingerprint expired", "Tap, then touch the sensor again.", openPrompt())
-            PasswordVault.Result.Missing -> fail("No Mac password saved", "Tap to add it.", openApp())
-            PasswordVault.Result.Broken ->
-                fail("Save your Mac password again", "The fingerprints on this phone changed. Tap to open Unlatch.", openApp())
+            PasswordVault.Result.Closed -> fail(Problem.EXPIRED)
+            PasswordVault.Result.Missing -> fail(Problem.NO_PASSWORD)
+            PasswordVault.Result.Broken -> fail(Problem.PASSWORD_LOST)
         }
     }
 
     /** Ends this attempt with one message, so a later "did not unlock" cannot replace it. */
-    private fun fail(title: String, text: String, tap: PendingIntent) {
+    private fun fail(problem: Problem) {
         handler.removeCallbacks(checkResult)
-        notifyUser(title, text, tap)
+        unlocking = false
+        EventLog.add(problem.title)
+        notifyUser(problem)
+        refreshStatus()
+        val status = Status.current.value
+        if (status == Status.LOCKED || status == Status.NO_PASSWORD) Problem.current.value = problem
     }
 
-    private fun notifyUser(title: String, text: String, tap: PendingIntent) = notifications.notify(
+    private fun notifyUser(problem: Problem) = notifications.notify(
         REQUEST_ID,
         Notification.Builder(this, REQUESTS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(tap)
+            .setContentTitle(problem.title)
+            .setContentText(
+                "${problem.detail} ${if (problem.fix == Problem.Fix.TRY_AGAIN) "Tap to try again." else "Tap to open Unlatch."}",
+            )
+            .setContentIntent(if (problem.fix == Problem.Fix.TRY_AGAIN) openPrompt() else openApp())
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(MESSAGE_MS)
@@ -300,6 +348,7 @@ class UnlockService : Service(), Updater.Host {
 
     companion object {
         const val ACTION_RECONNECT = "reconnect"
+        const val ACTION_TRY_AGAIN = "tryAgain"
         const val ACTION_REFRESH = "refresh"
         const val ACTION_UNLOCK = "unlock"
         private const val STATUS_CHANNEL = "status"

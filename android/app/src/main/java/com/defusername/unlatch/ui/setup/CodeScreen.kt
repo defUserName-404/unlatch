@@ -39,7 +39,7 @@ private val CodeGroups = OutputTransformation {
 /** [onSave] gets the key made from a complete code. */
 @Composable
 fun CodeScreen(onSave: (ByteArray) -> Unit, onScan: () -> Unit, onBack: () -> Unit) = TaskPage(
-    "Link to your Mac",
+    "Link your Mac",
     "On your Mac, click Unlatch in the menu bar, then Show Link Code. It proves that messages come from your Mac.",
     onBack,
 ) {

@@ -32,11 +32,11 @@ After changing Bluetooth, the vault or the updater, try on real devices: an unlo
 
 ## Trying a build on a phone
 
-Turn off **Unlock my Mac** in the app first, and wait until its notification is gone. Installing while it is connected can leave the phone's Bluetooth stuck.
+Turn off **Use Unlatch** in the app first, and wait until its notification is gone. Installing while it is connected can leave the phone's Bluetooth stuck.
 
 ## Logs
 
-- **Phone:** open **Activity** in the app.
+- **Phone:** open **Settings > Activity** in the app.
 - **Mac:**
 
 ```sh
@@ -49,7 +49,7 @@ log stream --predicate 'subsystem == "com.defusername.unlatch.mac"'
 |---|---|
 | A message between the apps | Both `protocol/MacMessage.kt` and `UnlatchCore/Wire.swift`, their tests, and [protocol.md](protocol.md) |
 | When the phone may type | `security/UnlockPolicy.kt`, and add a test |
-| What the user is told | `core/Status.kt`, `unlock/UnlockService.kt`, `Menu/StatusMenu.swift` |
+| What the user is told | `core/Status.kt`, `core/Problem.kt`, `unlock/UnlockService.kt`, `Menu/StatusMenu.swift` |
 | How the app looks | `ui/` |
 
 [architecture.md](architecture.md) explains the folders.

@@ -6,7 +6,7 @@ Unlock your Mac with the fingerprint sensor on your Android phone.
 
 With your phone unlocked, in any app, swipe down and tap Unlatch, then touch the sensor. Your Mac unlocks. If the Mac is not connected, the app opens and says why.
 
-![Setup, linking and home screens](docs/screens.png)
+![Setup, linking, home with an update ready, and home in dark mode](docs/screens.png)
 
 > **Status: early.** It works on a Mac mini M4 (macOS 27) with a Redmi Note 11 Pro (Android 13), about 2.5 seconds from fingerprint to unlocked. Not tested yet: waking from sleep, a dark screen, long use.
 
@@ -45,9 +45,13 @@ Download both files from the [latest release](https://github.com/defUserName-404
 
 ## Updates
 
-Both apps look for new releases by themselves: the Mac every 6 hours, the phone at most every 12 hours or when the Mac app has a newer version. Tap **Updates** in the phone app once to allow it. [How updates work](docs/releasing.md#how-the-apps-update)
+Both apps look for new releases by themselves: the Mac every 6 hours, the phone at most every 12 hours. If one app is newer than the other, the older one looks right away.
 
-Before removing the phone app, turn off **Unlock my Mac** in it. Otherwise Android's Bluetooth can get stuck until you turn it off and on.
+On the phone, an update that is ready appears on the home screen. Tap **Install**, and allow it the first time. After that, updates install by themselves where Android lets them.
+
+If a new version no longer works with the other app, unlocking stops until both have it, and the apps say which one to update. [How updates work](docs/releasing.md#how-the-apps-update)
+
+Before removing the phone app, turn off **Use Unlatch** in it. Otherwise Android's Bluetooth can get stuck until you turn it off and on.
 
 ## Limits
 
@@ -55,7 +59,7 @@ Before removing the phone app, turn off **Unlock my Mac** in it. Otherwise Andro
 - One phone and one Mac.
 - Linux (GNOME) is planned.
 
-Something not working? See [troubleshooting](docs/troubleshooting.md).
+Something not working? The top of the phone app says what is wrong. See also [troubleshooting](docs/troubleshooting.md).
 
 ## Documentation
 

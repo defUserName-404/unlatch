@@ -22,7 +22,7 @@ class InstallResult : BroadcastReceiver() {
                     Updater.needsTap(context)
                 }
             }
-            else -> Updater.failed(context, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown reason")
+            else -> Updater.failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown reason")
         }
     }
 

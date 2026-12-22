@@ -12,6 +12,9 @@ class MacMessageTest {
         assertEquals(MacMessage.AppVersion(Version(1, 2, 3)), MacMessage.parse("VERSION 1.2.3"))
     }
 
+    /** The same line is read in mac/Tests/UnlatchCoreTests/WireTests.swift. */
+    @Test fun writesItsVersion() = assertEquals("VERSION 1.2.3", MacMessage.version(Version(1, 2, 3)))
+
     @Test fun refusesEverythingElse() {
         val bad = listOf(
             "", "WANT", "STATE", "STATE locked", "REPLY x LOCKED", "REPLY x LOCKED sig extra",

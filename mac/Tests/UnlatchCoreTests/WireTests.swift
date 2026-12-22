@@ -14,6 +14,13 @@ final class WireTests: XCTestCase {
         for bad in ["", "CHECK", "CHECK ", "check a", "CHECK a b"] { XCTAssertNil(Wire.checkNonce(bad), bad) }
     }
 
+    /// The same line is written in the phone app's MacMessageTest.
+    func testPhoneVersion() {
+        XCTAssertEqual(Wire.phoneVersion("VERSION 1.2.3"), Version("1.2.3"))
+        XCTAssertNil(Wire.checkNonce("VERSION 1.2.3"))
+        for bad in ["", "VERSION", "VERSION 1.2", "VERSION 1.2.3 extra", "CHECK abc"] { XCTAssertNil(Wire.phoneVersion(bad), bad) }
+    }
+
     /// The same lines are read in the phone app's MacMessageTest.
     func testLinesForThePhone() {
         XCTAssertEqual(Wire.state(locked: true), "STATE LOCKED")

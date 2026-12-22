@@ -4,6 +4,12 @@ package com.defusername.unlatch.protocol
 data class Version(val major: Int, val minor: Int, val patch: Int) : Comparable<Version> {
     val isDevelopment get() = this == Version(0, 0, 0)
 
+    /**
+     * Whether two apps with these versions can work together. A new first number means that the apps no
+     * longer understand each other, so raise it only for that. Development builds work with everything.
+     */
+    fun worksWith(other: Version) = major == other.major || isDevelopment || other.isDevelopment
+
     override fun compareTo(other: Version) = compareValuesBy(this, other, Version::major, Version::minor, Version::patch)
     override fun toString() = "$major.$minor.$patch"
 

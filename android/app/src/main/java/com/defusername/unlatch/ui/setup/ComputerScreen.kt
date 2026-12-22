@@ -17,6 +17,7 @@ import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.ui.components.Group
 import com.defusername.unlatch.ui.components.Line
 import com.defusername.unlatch.ui.components.MainButton
+import com.defusername.unlatch.ui.components.Rule
 import com.defusername.unlatch.ui.components.TaskPage
 import kotlinx.coroutines.delay
 
@@ -24,7 +25,7 @@ data class Computer(val address: String, val name: String)
 
 @Composable
 fun ComputerScreen(load: () -> List<Computer>, onChoose: (Computer) -> Unit, onPair: () -> Unit, onBack: () -> Unit) =
-    TaskPage("Which Mac?", "This phone will type your password on this computer and no other.", onBack) {
+    TaskPage("Choose your Mac", "This phone will type your password on this computer and no other.", onBack) {
         var computers by remember { mutableStateOf(load()) }
         LaunchedEffect(Unit) {
             while (true) {
@@ -33,7 +34,12 @@ fun ComputerScreen(load: () -> List<Computer>, onChoose: (Computer) -> Unit, onP
             }
         }
         if (computers.isNotEmpty()) {
-            Group { computers.forEach { Line(it.name, "Paired", { onChoose(it) }) } }
+            Group {
+                computers.forEachIndexed { i, computer ->
+                    if (i > 0) Rule()
+                    Line(computer.name, "Paired", { onChoose(computer) })
+                }
+            }
             Spacer(Modifier.height(28.dp))
         }
         Text(if (computers.isEmpty()) "Pair your Mac first" else "Not listed?", style = MaterialTheme.typography.titleMedium)
