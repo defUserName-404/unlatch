@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ComputerTest {
     private val mac = Computer(Computer.FIRST, Platform.MAC, "AA:BB:CC:DD:EE:01", "My Mac")
-    private val linux = Computer("b2", Platform.LINUX, "AA:BB:CC:DD:EE:02", "Desktop", firstTry = true)
+    private val linux = Computer("b2", Platform.LINUX, "AA:BB:CC:DD:EE:02", "Desktop", firstTry = true, appReady = true)
 
     @Test fun readsWhatItWrote() {
         val notChosenYet = Computer("c3", Platform.LINUX)
@@ -21,7 +21,7 @@ class ComputerTest {
     }
 
     @Test fun leavesOutDamagedLines() {
-        val text = "nonsense\n\tMAC\t\tfalse\t\nx\tWINDOWS\t\tfalse\t\n" + Computer.write(listOf(linux))
+        val text = "nonsense\n\tMAC\t\tfalse\tfalse\t\nx\tWINDOWS\t\tfalse\tfalse\t\n" + Computer.write(listOf(linux))
         assertEquals(listOf(linux), Computer.read(text))
         assertTrue(Computer.read("").isEmpty())
     }

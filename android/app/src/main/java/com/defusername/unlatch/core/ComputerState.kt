@@ -30,6 +30,18 @@ data class ComputerState(
         fun summary(states: Collection<ComputerState>): Status =
             states.map { it.status }.minByOrNull(Status.MOST_USEFUL_FIRST::indexOf) ?: Status.OFF
 
+        /** What to call the state of all [computers]. Says which one is locked, unless there is only one. */
+        fun title(computers: List<Computer>, states: Map<String, ComputerState>): String {
+            val status = summary(states.values)
+            if (computers.size < 2 || status != Status.LOCKED) return status.title
+            val locked = computers.filter { states[it.id]?.status == Status.LOCKED }
+            return locked.singleOrNull()?.let { "${it.name ?: "Computer"} is locked" } ?: "${locked.size} computers locked"
+        }
+
+        /** The computer to show first: the one that a tap would unlock, or else the one with the most useful status. */
+        fun front(states: Map<String, ComputerState>, last: String?): String? = toUnlock(states, last)
+            ?: states.entries.minWithOrNull(compareBy({ Status.MOST_USEFUL_FIRST.indexOf(it.value.status) }, { !it.value.hasKeyboard }))?.key
+
         /**
          * Which computer a tap on Unlatch means: the locked one that has the keyboard, or else the one
          * unlocked [last]. Null if none is locked, or if one is being unlocked already.

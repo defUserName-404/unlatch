@@ -53,7 +53,8 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
 
     /** Who waits for the keyboard to be gone. Not empty from when it starts to stop until then. */
     private val waiting = mutableListOf<() -> Unit>()
-    private var shown: Status? = null
+    private var shown: Pair<Status, String>? = null
+    override val several get() = sessions.size > 1
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
 
     /** Only reconnects. Unlocking the phone never unlocks a computer by itself. */
@@ -80,7 +81,7 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
         )
         settings = Settings(this)
         ComputerState.all.value = computers().associate { it.id to ComputerState(Status.away(it.platform)) }
-        startForeground(STATUS_ID, statusNotification(summary()))
+        startForeground(STATUS_ID, statusNotification(summary(), title()))
         thread = HandlerThread("unlock").apply { start() }
         handler = Handler(thread.looper)
         adapter = getSystemService(BluetoothManager::class.java).adapter
@@ -97,7 +98,7 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
     }
 
     /** During setup there may be none yet, but the keyboard must be ready for the Mac that is about to be paired. */
-    private fun computers() = settings.computers.ifEmpty { listOf(settings.current) }
+    private fun computers() = settings.computersOrNew
 
     private fun session(id: String?) = sessions.firstOrNull { it.computer.id == id }
 
@@ -109,7 +110,10 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
         if (stopping || updating || waiting.isNotEmpty()) return // Called again when that is done.
         val computers = computers()
         val (kept, gone) = sessions.partition { session -> computers.any(session::isFor) }
-        gone.forEach { it.close() }
+        gone.forEach {
+            it.close()
+            hideProblem(it.computer)
+        }
         val ids = computers.map { it.id }
         ComputerState.all.value.keys.filter { it !in ids }.forEach(ComputerState::remove)
         val all = computers.map { computer -> kept.firstOrNull { it.isFor(computer) } ?: ComputerSession(computer, this) }
@@ -249,12 +253,15 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
 
     private fun summary() = ComputerState.summary(ComputerState.all.value.values)
 
+    private fun title() = ComputerState.title(computers(), ComputerState.all.value)
+
     override fun onStatusChanged() {
         if (stopping) return
         val status = summary()
-        if (status == shown) return
-        shown = status
-        notifications.notify(STATUS_ID, statusNotification(status))
+        val title = title()
+        if (shown == status to title) return
+        shown = status to title
+        notifications.notify(STATUS_ID, statusNotification(status, title))
     }
 
     override fun hideProblem(computer: Computer) = notifications.cancel(computer.id, REQUEST_ID)
@@ -264,7 +271,7 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
         REQUEST_ID,
         Notification.Builder(this, REQUESTS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(problem.title)
+            .setContentTitle(if (several && computer.name != null) "${computer.name}: ${problem.title}" else problem.title)
             .setContentText(
                 "${problem.detail} ${if (problem.fix == Problem.Fix.TRY_AGAIN) "Tap to try again." else "Tap to open Unlatch."}",
             )
@@ -275,9 +282,9 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
             .build(),
     )
 
-    private fun statusNotification(status: Status) = Notification.Builder(this, STATUS_CHANNEL)
+    private fun statusNotification(status: Status, title: String) = Notification.Builder(this, STATUS_CHANNEL)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(status.title)
+        .setContentTitle(title)
         .setContentText(status.detail)
         .setContentIntent(openPrompt())
         .setOngoing(true)

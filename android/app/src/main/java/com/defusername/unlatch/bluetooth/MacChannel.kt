@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothSocket
 import android.os.Handler
-import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.EventType
 import java.io.IOException
 import java.util.UUID
@@ -25,6 +24,7 @@ class MacChannel(
     private val retryMaxMs: Long,
     private val onLine: (String) -> Unit,
     private val onChange: () -> Unit,
+    private val log: (EventType, String) -> Unit,
 ) {
     private val callNow = Semaphore(0)
     @Volatile private var running = false
@@ -84,7 +84,7 @@ class MacChannel(
                 synchronized(CALLING) { it.connect() }
                 answered = true
                 open = true
-                handler.post { EventLog.add(EventType.CONNECTION, "Unlatch on the computer connected"); onChange() }
+                handler.post { log(EventType.CONNECTION, "Unlatch on the computer connected"); onChange() }
                 it.inputStream.bufferedReader().forEachLine { line -> handler.post { onLine(line) } }
             }
         } catch (_: IOException) {
@@ -92,7 +92,7 @@ class MacChannel(
         } finally {
             socket = null
             open = false
-            if (answered) handler.post { EventLog.add(EventType.CONNECTION, "Unlatch on the computer disconnected"); onChange() }
+            if (answered) handler.post { log(EventType.CONNECTION, "Unlatch on the computer disconnected"); onChange() }
         }
         return answered
     }

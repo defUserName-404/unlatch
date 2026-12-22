@@ -16,10 +16,10 @@ class UnlockTile : TileService() {
 
     override fun onStartListening() {
         Settings(this).run { if (!tileAdded) tileAdded = true } // Added before this was kept.
-        val status = ComputerState.summary(ComputerState.all.value.values)
+        val states = ComputerState.all.value
         qsTile?.apply {
-            state = if (status == Status.LOCKED) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            subtitle = status.title
+            state = if (ComputerState.summary(states.values) == Status.LOCKED) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            subtitle = ComputerState.title(Settings(this@UnlockTile).computers, states)
             updateTile()
         }
     }

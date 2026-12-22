@@ -33,4 +33,11 @@ class SetupTest {
     /** Bluetooth was taken away in Android's settings after setup. */
     @Test fun bluetoothCanBeAllowedAgain() =
         assertEquals(listOf(1, 2), open(Setup(macApp = true, computer = "Mac", linked = true, passwordSaved = true)))
+
+    /** Bluetooth was allowed for the first one. */
+    @Test fun anotherComputerSkipsBluetooth() {
+        val setup = Setup(Platform.LINUX, bluetoothAllowed = true, id = "b2")
+        assertEquals(listOf(1), open(setup))
+        assertEquals(listOf(1, 3), open(setup.copy(macApp = true)))
+    }
 }

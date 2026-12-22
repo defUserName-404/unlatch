@@ -98,12 +98,12 @@ fun Group(content: @Composable ColumnScope.() -> Unit) = Surface(
 fun Rule() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-fun Line(title: String, detail: String?, onClick: (() -> Unit)? = null, end: @Composable () -> Unit = {}) =
-    LineRow(title, detail, if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier, end)
+fun Line(title: String, detail: String?, onClick: (() -> Unit)? = null, @DrawableRes icon: Int? = null, end: @Composable () -> Unit = {}) =
+    LineRow(title, detail, if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier, icon, end)
 
 /** A line that opens another page. Only these have an arrow. */
 @Composable
-fun LinkLine(title: String, detail: String?, onClick: () -> Unit) = Line(title, detail, onClick) {
+fun LinkLine(title: String, detail: String?, onClick: () -> Unit, @DrawableRes icon: Int? = null) = Line(title, detail, onClick, icon) {
     Icon(painterResource(R.drawable.ic_forward), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -120,11 +120,12 @@ fun ChoiceLine(title: String, chosen: Boolean, onClick: () -> Unit) =
     LineRow(title, null, Modifier.selectable(chosen, role = Role.RadioButton, onClick = onClick)) { RadioButton(chosen, onClick = null) }
 
 @Composable
-private fun LineRow(title: String, detail: String?, tap: Modifier, end: @Composable () -> Unit) = Row(
+private fun LineRow(title: String, detail: String?, tap: Modifier, @DrawableRes icon: Int? = null, end: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().then(tap).heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
+    if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (detail != null) {
@@ -166,13 +167,24 @@ fun DeleteButton(label: String, onClick: () -> Unit) = TextButton(
 ) { Text(label) }
 
 @Composable
-fun DeleteDialog(title: String, detail: String, onDelete: () -> Unit, onCancel: () -> Unit) = AlertDialog(
+fun DeleteDialog(title: String, detail: String, delete: String = "Delete", onDelete: () -> Unit, onCancel: () -> Unit) = AlertDialog(
     onDismissRequest = onCancel,
     containerColor = MaterialTheme.colorScheme.surfaceContainer,
     title = { Text(title, style = MaterialTheme.typography.titleLarge) },
     text = { Text(detail, style = MaterialTheme.typography.bodyLarge) },
     confirmButton = {
-        TextButton(onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete") }
+        TextButton(onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(delete) }
     },
     dismissButton = { TextButton(onCancel) { Text("Cancel") } },
+)
+
+/** Offers something that the user can also leave. */
+@Composable
+fun OfferDialog(title: String, detail: String, yes: String, onYes: () -> Unit, onNo: () -> Unit) = AlertDialog(
+    onDismissRequest = onNo,
+    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+    text = { Text(detail, style = MaterialTheme.typography.bodyLarge) },
+    confirmButton = { TextButton(onYes) { Text(yes) } },
+    dismissButton = { TextButton(onNo) { Text("Not now") } },
 )

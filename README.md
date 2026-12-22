@@ -26,6 +26,8 @@ The phone unlocks only when all of these are true:
 - You tapped Unlatch and touched the sensor for this one unlock. Unlocking the phone does not count.
 - The computer then answers a signed challenge saying that it is locked.
 
+With several computers, add the others in **Settings > Add another computer**. If more than one is locked, Unlatch starts with your Mac, and **Another computer** shows the rest. One touch never unlocks more than one.
+
 Tap Unlatch in its notification, in the app, or in Quick Settings. The app offers to add the tile; before Android 13, edit your tiles and add **Unlock computer**.
 
 ## Security
@@ -61,7 +63,7 @@ Before removing the phone app, turn off **Use Unlatch** in it. Otherwise Android
 ## Limits
 
 - Mac passwords must use characters found on a US keyboard.
-- One phone and one computer.
+- A computer works with one phone. The phone works with one Mac and any number of Linux computers.
 - On Linux, it opens the lock screen, not the login screen after a restart. Lock screens that ignore `loginctl unlock-session`, such as plain swaylock, do not work.
 
 Something not working? The top of the phone app says what is wrong. See also [troubleshooting](docs/troubleshooting.md).

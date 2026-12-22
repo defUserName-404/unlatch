@@ -9,23 +9,32 @@ class Settings(context: Context) {
 
     /** From versions that knew one computer. Read like this until the list is saved for the first time. */
     private fun onlyComputer(): Computer? {
-        if (!prefs.contains("computer") && !prefs.contains("linux")) return null
+        if (OLD.none(prefs::contains)) return null
         return Computer(
             Computer.FIRST, if (prefs.getBoolean("linux", false)) Platform.LINUX else Platform.MAC,
-            prefs.getString("computer", null), prefs.getString("computerName", null), prefs.getBoolean("firstTry", false),
+            prefs.getString("computer", null), prefs.getString("computerName", null),
+            prefs.getBoolean("firstTry", false), prefs.getBoolean("macAppReady", false),
         )
     }
 
-    /** The one computer in use, or the one that setup will fill in. */
-    val current: Computer get() = computers.firstOrNull() ?: Computer(Computer.FIRST)
+    /** Never empty: without any, it has the one that setup will fill in. */
+    val computersOrNew: List<Computer> get() = computers.ifEmpty { listOf(Computer(Computer.FIRST)) }
 
-    private fun changeCurrent(change: (Computer) -> Computer) =
-        changeList { listOf(change(it.firstOrNull() ?: Computer(Computer.FIRST))) + it.drop(1) }
+    fun find(id: String) = computers.firstOrNull { it.id == id }
+
+    /** Changes the saved [computer], or adds it if it is new. */
+    fun change(computer: Computer, change: (Computer) -> Computer) = changeList { list ->
+        if (list.any { it.id == computer.id }) list.map { if (it.id == computer.id) change(it) else it } else list + change(computer)
+    }
+
+    /** Its secrets are not in here, and have to be deleted too. */
+    fun remove(id: String) = changeList { list -> list.filter { it.id != id } }
 
     /** The service and the screens both do this, on different threads. */
     private fun changeList(change: (List<Computer>) -> List<Computer>) = synchronized(LOCK) {
-        prefs.edit().putString("computers", Computer.write(change(computers)))
-            .remove("computer").remove("computerName").remove("linux").remove("firstTry").apply()
+        val edit = prefs.edit().putString("computers", Computer.write(change(computers)))
+        OLD.forEach(edit::remove)
+        edit.apply()
     }
 
     /** The computer that was unlocked last, by its id. */
@@ -33,18 +42,8 @@ class Settings(context: Context) {
 
     fun unlocked(id: String) {
         if (lastUnlocked != id) prefs.edit().putString("lastUnlocked", id).apply()
-        if (computers.any { it.id == id && it.firstTry }) {
-            changeList { list -> list.map { if (it.id == id) it.copy(firstTry = false) else it } }
-        }
+        find(id)?.takeIf { it.firstTry }?.let { change(it) { computer -> computer.copy(firstTry = false) } }
     }
-
-    /** Bluetooth address of the one computer this phone will ever type to. */
-    val computer: String? get() = current.address
-    val computerName: String? get() = current.name
-    val platform: Platform get() = current.platform
-
-    /** Another kind of computer is another computer, so the chosen one is forgotten. */
-    fun choosePlatform(platform: Platform) = changeCurrent { it.copy(platform = platform, address = null, name = null) }
 
     /** False after the user turns Unlatch off, so nothing starts it again behind their back. */
     var enabled: Boolean
@@ -55,16 +54,6 @@ class Settings(context: Context) {
     var updatesNeedTap: Boolean
         get() = prefs.getBoolean("updatesNeedTap", false)
         set(value) = prefs.edit().putBoolean("updatesNeedTap", value).apply()
-
-    /** The user said that the computer's app is installed. Being linked also proves it. */
-    var macAppReady: Boolean
-        get() = prefs.getBoolean("macAppReady", false)
-        set(value) = prefs.edit().putBoolean("macAppReady", value).apply()
-
-    /** True from the end of setup until the first unlock works. */
-    var firstTry: Boolean
-        get() = current.firstTry
-        set(value) = changeCurrent { it.copy(firstTry = value) }
 
     var tileAdded: Boolean
         get() = prefs.getBoolean("tileAdded", false)
@@ -84,9 +73,10 @@ class Settings(context: Context) {
         get() = prefs.getString("macVersionSeen", null)
         set(value) = prefs.edit().putString("macVersionSeen", value).apply()
 
-    fun chooseComputer(address: String, name: String) = changeCurrent { it.copy(address = address, name = name) }
-
     private companion object {
         val LOCK = Any()
+
+        /** Where versions that knew one computer kept it. */
+        val OLD = listOf("computer", "computerName", "linux", "firstTry", "macAppReady")
     }
 }

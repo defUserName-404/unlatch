@@ -1,11 +1,11 @@
 package com.defusername.unlatch.ui.settings
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.UpdateState
 import com.defusername.unlatch.core.UpdateState.Step
 import com.defusername.unlatch.ui.components.Group
@@ -16,6 +16,11 @@ import com.defusername.unlatch.ui.components.Rule
 import com.defusername.unlatch.ui.components.SmallButton
 
 interface SettingsActions {
+    fun openComputer(id: String)
+    fun addComputer()
+
+    /** The one that is open. */
+    fun removeComputer()
     fun getMacApp()
     fun chooseComputer()
     fun savePassword()
@@ -29,21 +34,20 @@ interface SettingsActions {
 /** The "Unlock computer" tile. Before Android 13, an app cannot ask to add it. */
 enum class TileState { ADDED, CAN_ADD, ADD_BY_HAND }
 
+/** A computer in the list: its [detail] says what kind it is, or that it is not ready. */
+data class ComputerEntry(val id: String, val name: String, val detail: String, @DrawableRes val icon: Int)
+
 /** [mayUpdate] is false until the user lets this app install its own updates. */
 @Composable
 fun SettingsScreen(
-    platform: Platform, computer: String?, tile: TileState, update: UpdateState, version: String, mayUpdate: Boolean, actions: SettingsActions, onBack: () -> Unit,
+    computers: List<ComputerEntry>, tile: TileState, update: UpdateState, version: String, mayUpdate: Boolean, actions: SettingsActions, onBack: () -> Unit,
 ) = Page("Settings", onBack) {
     Group {
-        LinkLine("Computer", computer, actions::chooseComputer)
-        Rule()
-        LinkLine("Kind of computer", if (platform == Platform.MAC) "Mac" else "Linux", actions::getMacApp)
-        Rule()
-        if (platform == Platform.MAC) {
-            LinkLine("Mac password", "Saved", actions::savePassword)
+        computers.forEach {
+            LinkLine(it.name, it.detail, { actions.openComputer(it.id) }, it.icon)
             Rule()
         }
-        LinkLine("Link code", "Saved", actions::enterCode)
+        LinkLine("Add another computer", "Unlatch can unlock several", actions::addComputer)
     }
     Spacer(Modifier.height(16.dp))
     Group {

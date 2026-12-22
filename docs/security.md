@@ -11,14 +11,17 @@
 | Link code | Linux, `~/.config/unlatch/link-code` | Readable only by your user account |
 | Release signing keys | The developer's Mac, `~/.unlatch-release` | See [releasing.md](releasing.md) |
 
+Removing a computer in the phone app deletes its password and keys from the phone.
+
 The password is never logged, backed up or sent to the Mac app. On the phone, the screens for the password and link code cannot be captured in release builds.
 
 ## What it protects against
 
-- **Another device pretending to be your Mac.** The phone types only to the one paired computer you chose, and only after an answer signed with the link code.
+- **Another device pretending to be your Mac.** The phone types only to a paired Mac that you chose, and only after that same Mac gave an answer signed with its link code. Each computer has its own link code and password.
 - **A wrong link code.** The phone saves a new code only after the Mac has proved that it has the same one, unless you choose to save it unchecked.
 - **Recorded messages played again.** Every question is new and is answered once.
 - **Typing the password into an open app.** The phone types only after the Mac has just said it is locked.
+- **Unlocking more than you meant to.** One fingerprint unlocks one computer, also if several are locked.
 - **A fake update.** Android accepts only an app signed with the same key. The Mac app checks the same thing before replacing itself. Neither installs an older version.
 - **A new fingerprint added by someone who knows your phone's PIN** does not open the password, because it destroys the key.
 

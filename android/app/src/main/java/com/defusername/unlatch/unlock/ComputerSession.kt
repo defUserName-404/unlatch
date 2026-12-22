@@ -44,6 +44,9 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         /** Android can be the keyboard of one computer at a time. Null while no Mac needs it. */
         val keyboard: HidKeyboard?
         val stopping: Boolean
+
+        /** There is more than one computer, so say which one is meant. */
+        val several: Boolean
         fun onStatusChanged()
         fun showProblem(computer: Computer, problem: Problem)
         fun hideProblem(computer: Computer)
@@ -59,7 +62,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
     val usesKeyboard = computer.platform == Platform.MAC
     private val channel = MacChannel(
         shared.adapter, handler, computer.address, if (usesKeyboard) CALL_MAX_MS else CALL_FAR_MAX_MS,
-        { line -> if (!closed) onLine(line) }, { if (!closed) onChannelChanged() },
+        { line -> if (!closed) onLine(line) }, { if (!closed) onChannelChanged() }, ::log,
     )
 
     private var closed = false
@@ -140,7 +143,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
             is MacMessage.Reply -> onReply(message)
             is MacMessage.AppVersion -> onVersion(message.version)
             is MacMessage.Challenge -> challenge = message
-            null -> EventLog.add(EventType.PROBLEM, "Ignored an unknown message from the computer")
+            null -> log(EventType.PROBLEM, "Ignored an unknown message from the computer")
         }
     }
 
@@ -173,7 +176,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         // Not if the user has left the screen in the meantime.
         if (LinkTest.current.compareAndSet(LinkTest.CHECKING, result)) {
             val type = if (result == LinkTest.RIGHT) EventType.APP else EventType.PROBLEM
-            EventLog.add(type, "Link code: ${result.name.lowercase().replace('_', ' ')}")
+            log(type, "Link code: ${result.name.lowercase().replace('_', ' ')}")
         }
     }
 
@@ -192,7 +195,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         val address = computer.address ?: return
         if (!policy.isAnswer(address, reply)) return
         if (!auth.isGenuine(reply)) {
-            EventLog.add(EventType.PROBLEM, "Refused a reply without the right link code")
+            log(EventType.PROBLEM, "Refused a reply without the right link code")
             fail(Problem.LINK_CHANGED)
             return
         }
@@ -240,7 +243,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         if (new == before) return
         status = new
         val unlocked = new == Status.READY && (before == Status.LOCKED || before == Status.UNLOCKING)
-        if (unlocked) EventLog.add(EventType.UNLOCK, "Computer unlocked") else EventLog.add(new.type, new.title)
+        if (unlocked) log(EventType.UNLOCK, "Computer unlocked") else log(new.type, new.title)
         shared.onStatusChanged()
     }
 
@@ -298,7 +301,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         when (val result = auth.signUnlock(asked)) {
             is HelperAuth.Result.Signed -> {
                 typed = channel.send(MacMessage.unlock(asked.nonce, result.signature))
-                if (typed) EventLog.add(EventType.UNLOCK, "Told the computer to unlock") else fail(Problem.NO_ANSWER)
+                if (typed) log(EventType.UNLOCK, "Told the computer to unlock") else fail(Problem.NO_ANSWER)
             }
             HelperAuth.Result.Closed -> fail(Problem.EXPIRED)
             HelperAuth.Result.Broken -> fail(Problem.LINK_LOST)
@@ -326,8 +329,8 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
                     result.password.fill(0)
                 }
                 typed = true
-                if (sent) EventLog.add(EventType.UNLOCK, "Password typed")
-                else EventLog.add(EventType.PROBLEM, "Typing failed partway, Enter not pressed")
+                if (sent) log(EventType.UNLOCK, "Password typed")
+                else log(EventType.PROBLEM, "Typing failed partway, Enter not pressed")
             }
             PasswordVault.Result.Closed -> fail(Problem.EXPIRED)
             PasswordVault.Result.Missing -> fail(Problem.NO_PASSWORD)
@@ -340,12 +343,15 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         handler.removeCallbacks(checkResult)
         unlocking = false
         typed = false
-        EventLog.add(EventType.PROBLEM, problem.title)
+        log(EventType.PROBLEM, problem.title)
         shared.showProblem(computer, problem)
         refresh()
         if (status !in Status.KEEPS_PROBLEM) return
         ComputerState.all.update { all -> all[computer.id]?.let { all + (computer.id to it.copy(problem = problem)) } ?: all }
     }
+
+    private fun log(type: EventType, text: String) =
+        EventLog.add(type, if (shared.several && computer.name != null) "${computer.name}: $text" else text)
 
     private fun now() = SystemClock.elapsedRealtime()
 

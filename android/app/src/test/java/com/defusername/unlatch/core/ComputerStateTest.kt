@@ -39,4 +39,22 @@ class ComputerStateTest {
     /** A second tap must not go on to the next computer. */
     @Test fun oneAtATime() =
         assertNull(ComputerState.toUnlock(mapOf("a" to state(Status.UNLOCKING), "b" to state(Status.LOCKED)), "b"))
+
+    @Test fun saysWhichOneIsLocked() {
+        val mac = Computer("mac", name = "My Mac")
+        val linux = Computer("linux", Platform.LINUX, name = "Desk")
+        val locked = mapOf("mac" to state(Status.LOCKED), "linux" to state(Status.READY))
+        assertEquals("Computer locked", ComputerState.title(listOf(mac), locked - "linux"))
+        assertEquals("My Mac is locked", ComputerState.title(listOf(mac, linux), locked))
+        assertEquals("2 computers locked", ComputerState.title(listOf(mac, linux), locked + ("linux" to state(Status.LOCKED))))
+        assertEquals("Connected", ComputerState.title(listOf(mac, linux), locked + ("mac" to state(Status.READY))))
+    }
+
+    @Test fun showsTheRightOneFirst() {
+        assertNull(ComputerState.front(emptyMap(), "a"))
+        assertEquals("b", ComputerState.front(mapOf("a" to state(Status.READY), "b" to state(Status.LOCKED)), "a"))
+        assertEquals("a", ComputerState.front(mapOf("a" to state(Status.UNLOCKING), "b" to state(Status.LOCKED)), "b"))
+        assertEquals("b", ComputerState.front(mapOf("a" to state(Status.LINUX_AWAY), "b" to state(Status.READY)), "a"))
+        assertEquals("b", ComputerState.front(mapOf("a" to state(Status.READY), "b" to state(Status.READY, hasKeyboard = true)), "a"))
+    }
 }

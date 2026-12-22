@@ -1,5 +1,6 @@
 package com.defusername.unlatch.ui.setup
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,11 +22,11 @@ import com.defusername.unlatch.ui.components.Rule
 import com.defusername.unlatch.ui.components.TaskPage
 import kotlinx.coroutines.delay
 
-data class Computer(val address: String, val name: String)
+data class PairedComputer(val address: String, val name: String, @DrawableRes val icon: Int)
 
 @Composable
-fun ComputerScreen(platform: Platform, load: () -> List<Computer>, onChoose: (Computer) -> Unit, onPair: () -> Unit, onBack: () -> Unit) =
-    TaskPage("Choose your computer", "This phone will unlock this computer and no other.", onBack) {
+fun ComputerScreen(platform: Platform, load: () -> List<PairedComputer>, onChoose: (PairedComputer) -> Unit, onPair: () -> Unit, onBack: () -> Unit) =
+    TaskPage("Choose your computer", "Unlatch only ever unlocks the computers you choose.", onBack) {
         var computers by remember { mutableStateOf(load()) }
         LaunchedEffect(Unit) {
             while (true) {
@@ -37,7 +38,7 @@ fun ComputerScreen(platform: Platform, load: () -> List<Computer>, onChoose: (Co
             Group {
                 computers.forEachIndexed { i, computer ->
                     if (i > 0) Rule()
-                    Line(computer.name, "Paired", { onChoose(computer) })
+                    Line(computer.name, "Paired", { onChoose(computer) }, computer.icon)
                 }
             }
             Spacer(Modifier.height(28.dp))
