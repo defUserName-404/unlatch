@@ -32,13 +32,13 @@ The messages are described in [protocol.md](protocol.md).
 
 | Package | Holds | May use |
 |---|---|---|
-| `core/` | Settings, event log, current status | nothing else here |
+| `core/` | Settings, event log, current status, the last failure, what the updater is doing | nothing else here |
 | `protocol/` | Messages, link code, version numbers. Plain Kotlin, the twin of `UnlatchCore` on the Mac | nothing else here |
 | `bluetooth/` | The keyboard and the text channel | `core` |
 | `security/` | Fingerprint prompt, password storage, signature check, the rules for typing | `core`, `protocol` |
 | `update/` | Finding and installing releases | `core`, `protocol` |
 | `unlock/` | The service that ties the rest together, the fingerprint screen, start after a restart | all of the above |
-| `ui/` | Compose screens, without any logic of their own: `components/`, `home/`, `setup/`, `activity/` | `core`, `protocol`, `bluetooth.Keyboard` |
+| `ui/` | Compose screens, without any logic of their own: `components/`, `home/`, `settings/`, `setup/`, `activity/` | `core`, `protocol`, `bluetooth.Keyboard` |
 | top level | `MainActivity` (setup and navigation) and `UnlockTile` (Quick Settings) | everything |
 
 Notifications in `unlock` and `update` also open `MainActivity`. That is the only reference back up.
@@ -57,7 +57,7 @@ Notifications in `unlock` and `update` also open `MainActivity`. That is the onl
 |---|---|
 | `UnlatchCore/` | Messages, link code, version numbers. No AppKit or Bluetooth, so all of it is tested |
 | `Unlatch/App/` | Start and stop, and the half-second timer that drives the rest |
-| `Unlatch/Menu/` | Menu bar icon and menu, and the link code window |
+| `Unlatch/Menu/` | Menu bar icon and menu, the link code window, and the progress of an update |
 | `Unlatch/Link/` | `PhoneLink` (Bluetooth), `UnlockFlow` (what to say and answer), the link code file |
 | `Unlatch/System/` | Lock state and screen power |
 | `Unlatch/Update/` | Finding and installing releases |
