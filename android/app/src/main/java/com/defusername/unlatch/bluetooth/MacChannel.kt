@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * Text lines to and from the Mac helper, over the encrypted link made by Bluetooth pairing.
+ * Text lines to and from Unlatch on the computer, a Mac or Linux, over the encrypted link made by Bluetooth pairing.
  * The phone calls the chosen computer and no other; see PhoneLink.swift for why the Mac cannot call.
  */
 @SuppressLint("MissingPermission") // UnlockService starts this only after permission is granted.
@@ -20,6 +20,8 @@ class MacChannel(
     private val adapter: BluetoothAdapter,
     private val handler: Handler,
     private val computer: () -> String?,
+    /** The longest pause between calls. Unlocking the phone also makes it call. */
+    private val retryMaxMs: Long,
     private val onLine: (String) -> Unit,
     private val onChange: () -> Unit,
 ) {
@@ -42,13 +44,13 @@ class MacChannel(
                     callNow.drainPermits()
                     wait = RETRY_MIN_MS
                 } else {
-                    wait = (wait * 2).coerceAtMost(RETRY_MAX_MS)
+                    wait = (wait * 2).coerceAtMost(retryMaxMs)
                 }
             }
         }
     }
 
-    /** Call only while the keyboard link is up: then the Mac is awake and near, so calling is cheap. */
+    /** For a Mac, only while the keyboard link is up: then it is awake and near, so calling is cheap. */
     fun setComputerNear(near: Boolean) {
         mayCall = near
         if (near) callNow.release()
@@ -82,7 +84,7 @@ class MacChannel(
                 it.connect()
                 answered = true
                 open = true
-                handler.post { EventLog.add("Mac app connected"); onChange() }
+                handler.post { EventLog.add("Unlatch on the computer connected"); onChange() }
                 it.inputStream.bufferedReader().forEachLine { line -> handler.post { onLine(line) } }
             }
         } catch (_: IOException) {
@@ -90,14 +92,13 @@ class MacChannel(
         } finally {
             socket = null
             open = false
-            if (answered) handler.post { EventLog.add("Mac app disconnected"); onChange() }
+            if (answered) handler.post { EventLog.add("Unlatch on the computer disconnected"); onChange() }
         }
         return answered
     }
 
     private companion object {
         const val RETRY_MIN_MS = 3_000L
-        const val RETRY_MAX_MS = 60_000L
         val SERVICE: UUID = UUID.fromString("B44E88F0-5B36-46DE-A641-AF11D3086608")
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -111,6 +113,11 @@ fun SwitchLine(title: String, on: Boolean, onChange: (Boolean) -> Unit) =
     LineRow(title, if (on) "On" else "Off", Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange)) {
         Switch(on, onCheckedChange = null)
     }
+
+/** One of a few choices in a [Group]. */
+@Composable
+fun ChoiceLine(title: String, chosen: Boolean, onClick: () -> Unit) =
+    LineRow(title, null, Modifier.selectable(chosen, role = Role.RadioButton, onClick = onClick)) { RadioButton(chosen, onClick = null) }
 
 @Composable
 private fun LineRow(title: String, detail: String?, tap: Modifier, end: @Composable () -> Unit) = Row(

@@ -23,9 +23,11 @@ import com.defusername.unlatch.bluetooth.MacChannel
 import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.LinkTest
+import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.Problem
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
+import com.defusername.unlatch.protocol.LinkKeys
 import com.defusername.unlatch.protocol.MacMessage
 import com.defusername.unlatch.protocol.Version
 import com.defusername.unlatch.security.HelperAuth
@@ -38,7 +40,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Ties the Mac helper, the safety rules, the vault and the keyboard together, on one thread. */
+/**
+ * Ties the computer, the safety rules, the vault and the keyboard together, on one thread. A Mac is
+ * unlocked by typing the password. Linux is asked with a signed message, and uses no keyboard.
+ */
 class UnlockService : Service(), Updater.Host {
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
@@ -49,17 +54,21 @@ class UnlockService : Service(), Updater.Host {
     private val auth = HelperAuth()
     @Volatile private var stopping = false
     private var updating = false
+    private var switching = false
     private val policy = UnlockPolicy { UUID.randomUUID().toString() }
     private val linkCheck = LinkCheck { UUID.randomUUID().toString() }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
+    private var platform = Platform.MAC
+    private var challenge: MacMessage.Challenge? = null
     private var macLocked = false
+    /** The password was typed, or Linux was told to unlock. */
     private var typed = false
     private var unlocking = false
     private var greeted = false
     private var macVersion: Version? = null
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
 
-    /** Only reconnects. Unlocking the phone never unlocks the Mac by itself. */
+    /** Only reconnects. Unlocking the phone never unlocks the computer by itself. */
     private val phoneUnlocked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             handler.post(::connectAgain)
@@ -75,7 +84,13 @@ class UnlockService : Service(), Updater.Host {
     private val checkResult = Runnable {
         unlocking = false
         if (macLocked || !channel.isConnected) {
-            fail(if (typed) Problem.NOT_UNLOCKED else Problem.NO_ANSWER)
+            fail(
+                when {
+                    !typed -> Problem.NO_ANSWER
+                    platform == Platform.LINUX -> Problem.NOT_OBEYED
+                    else -> Problem.NOT_UNLOCKED
+                },
+            )
         }
     }
 
@@ -88,7 +103,8 @@ class UnlockService : Service(), Updater.Host {
         notifications.createNotificationChannel(
             NotificationChannel(REQUESTS, "Problems", NotificationManager.IMPORTANCE_HIGH),
         )
-        Status.current.value = Status.MAC_AWAY
+        platform = Settings(this).platform
+        Status.current.value = if (usesKeyboard) Status.MAC_AWAY else Status.LINUX_AWAY
         startForeground(STATUS_ID, statusNotification())
         thread = HandlerThread("unlock").apply { start() }
         handler = Handler(thread.looper)
@@ -108,14 +124,18 @@ class UnlockService : Service(), Updater.Host {
         EventLog.add("Started")
     }
 
+    private val usesKeyboard get() = platform == Platform.MAC
+
     private fun createLinks(settings: Settings) {
+        platform = settings.platform
         keyboard = HidKeyboard(this, adapter, handler, settings::computer, ::onKeyboardChanged)
-        channel = MacChannel(adapter, handler, settings::computer, ::onLine, ::onChannelChanged)
+        channel = MacChannel(adapter, handler, settings::computer, if (usesKeyboard) CALL_MAX_MS else CALL_FAR_MAX_MS, ::onLine, ::onChannelChanged)
     }
 
     private fun startLinks() {
-        keyboard.start()
+        if (usesKeyboard) keyboard.start()
         channel.start()
+        if (!usesKeyboard) channel.setComputerNear(true) // Nothing else tells when it is near.
         refreshStatus()
     }
 
@@ -133,6 +153,24 @@ class UnlockService : Service(), Updater.Host {
         channel.stop()
         keyboard.stop(done)
         handler.postDelayed(resumeLinks, UPDATE_WAIT_MS)
+    }
+
+    /** Another kind of computer was chosen, which needs the keyboard when this one did not, or the other way round. */
+    private fun changePlatform() {
+        if (updating || switching) return // The settings are read again when that is done.
+        switching = true
+        handler.removeCallbacks(checkResult)
+        unlocking = false
+        typed = false
+        macLocked = false
+        channel.stop()
+        refreshStatus()
+        keyboard.stop {
+            switching = false
+            if (stopping || updating) return@stop // An update makes new links itself.
+            createLinks(Settings(this))
+            startLinks()
+        }
     }
 
     private val resumeLinks = Runnable {
@@ -156,13 +194,22 @@ class UnlockService : Service(), Updater.Host {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_RECONNECT -> handler.post { channel.close(); keyboard.connectNow() }
+            ACTION_RECONNECT -> handler.post(::reconnect)
             ACTION_TRY_AGAIN -> handler.post(::connectAgain)
             ACTION_REFRESH -> handler.post(::refreshStatus)
             ACTION_CHECK_LINK -> handler.post(::startLinkCheck)
             ACTION_UNLOCK -> handler.post(::askMac)
         }
         return START_STICKY
+    }
+
+    private fun reconnect() {
+        if (Settings(this).platform != platform) {
+            changePlatform()
+            return
+        }
+        channel.close()
+        if (usesKeyboard) keyboard.connectNow() else channel.setComputerNear(true)
     }
 
     override fun onDestroy() {
@@ -192,18 +239,19 @@ class UnlockService : Service(), Updater.Host {
             is MacMessage.State -> onMacState(message.locked)
             is MacMessage.Reply -> onReply(message)
             is MacMessage.AppVersion -> onMacVersion(message.version)
-            null -> EventLog.add("Ignored an unknown message from the Mac app")
+            is MacMessage.Challenge -> challenge = message
+            null -> EventLog.add("Ignored an unknown message from the computer")
         }
     }
 
     private fun startLinkCheck() {
-        linkCheck.start(newLinkKey.getAndSet(null) ?: return)
+        linkCheck.start(newLinkKeys.getAndSet(null) ?: return)
         handler.removeCallbacks(linkNotAnswered)
         handler.postDelayed(linkNotAnswered, LINK_WAIT_MS)
-        if (channel.isConnected && greeted) askForProof() else connectAgain() // Then asks as soon as the Mac app speaks.
+        if (channel.isConnected && greeted) askForProof() else connectAgain() // Then asks as soon as the computer speaks.
     }
 
-    /** The Mac answers this whether it is locked or not. */
+    /** The computer answers this whether it is locked or not. */
     private fun askForProof() {
         linkCheck.question()?.let { channel.send("CHECK $it") }
     }
@@ -218,9 +266,9 @@ class UnlockService : Service(), Updater.Host {
     }
 
     private fun onProof(reply: MacMessage.Reply) {
-        val key = linkCheck.provenKey(reply)
-        if (key != null && LinkTest.current.value == LinkTest.CHECKING) auth.link(key)
-        endLinkCheck(if (key != null) LinkTest.RIGHT else LinkTest.WRONG)
+        val keys = linkCheck.provenKeys(reply)
+        val saved = keys != null && LinkTest.current.value == LinkTest.CHECKING && auth.link(keys, platform)
+        endLinkCheck(if (saved) LinkTest.RIGHT else if (keys != null) LinkTest.NOT_SAVED else LinkTest.WRONG)
         refreshStatus()
     }
 
@@ -235,18 +283,20 @@ class UnlockService : Service(), Updater.Host {
             fail(Problem.LINK_CHANGED)
             return
         }
-        if (policy.mayType(reply, now())) typeNow()
+        if (!policy.mayType(reply, now())) return
+        if (usesKeyboard) typeNow() else tellToUnlock(reply)
     }
 
     /** Without waiting for the next regular try. */
     private fun connectAgain() {
-        if (updating) return
-        if (!keyboard.isConnected) keyboard.connectNow() else if (!channel.isConnected) channel.setComputerNear(true)
+        if (updating || switching) return
+        if (usesKeyboard && !keyboard.isConnected) keyboard.connectNow() else if (!channel.isConnected) channel.setComputerNear(true)
     }
 
     private fun onChannelChanged() {
         greeted = false
-        macVersion = null // Every connection starts with the version, unless the Mac app is too old to say it.
+        challenge = null
+        macVersion = null // Every connection starts with the version, unless the computer has one too old to say it.
         Status.macVersion.value = null
         refreshStatus()
     }
@@ -273,18 +323,19 @@ class UnlockService : Service(), Updater.Host {
         val status = when {
             updating -> Status.UPDATING
             !adapter.isEnabled -> Status.BLUETOOTH_OFF
-            keyboard.isStuck -> Status.BLUETOOTH_STUCK
-            !keyboard.isConnected -> Status.MAC_AWAY
+            !usesKeyboard && !channel.isConnected -> Status.LINUX_AWAY
+            usesKeyboard && keyboard.isStuck -> Status.BLUETOOTH_STUCK
+            usesKeyboard && !keyboard.isConnected -> Status.MAC_AWAY
             !channel.isConnected -> Status.HELPER_AWAY
             !macWorksWithThis() -> if (macVersion!! > Updater.current) Status.PHONE_TOO_OLD else Status.MAC_TOO_OLD
-            !auth.isLinked() -> Status.NOT_LINKED
-            !vault.hasPassword() -> Status.NO_PASSWORD
+            !auth.isLinked(platform) -> Status.NOT_LINKED
+            usesKeyboard && !vault.hasPassword() -> Status.NO_PASSWORD
             macLocked && unlocking -> Status.UNLOCKING
             macLocked -> Status.LOCKED
             else -> Status.READY
         }
         // The status now says something more useful than the last failure does.
-        if (status != Status.LOCKED && status != Status.NO_PASSWORD) Problem.current.value = null
+        if (status !in Status.KEEPS_PROBLEM) Problem.current.value = null
         if (status == Status.current.value) return
         Status.current.value = status
         EventLog.add(status.title)
@@ -292,7 +343,7 @@ class UnlockService : Service(), Updater.Host {
     }
 
     private fun onMacState(locked: Boolean) {
-        if (!greeted) { // Not right after connecting: hearing from the Mac app shows that it is listening.
+        if (!greeted) { // Not right after connecting: hearing from the computer shows that it is listening.
             greeted = true
             if (!Updater.current.isDevelopment) channel.send(MacMessage.version(Updater.current))
             askForProof()
@@ -309,11 +360,12 @@ class UnlockService : Service(), Updater.Host {
         refreshStatus()
     }
 
-    /** Step 1, after a fingerprint: ask the Mac to wake up and confirm that it is locked right now. */
+    /** Step 1, after a fingerprint: ask the computer to wake up and confirm that it is locked right now. */
     private fun askMac() {
         if (keyguard.isDeviceLocked) return
         if (!macWorksWithThis()) return // The status says which app needs an update.
         typed = false
+        challenge = null
         unlocking = true
         Problem.current.value = null
         refreshStatus()
@@ -323,7 +375,26 @@ class UnlockService : Service(), Updater.Host {
         if (!channel.send("CHECK ${policy.fingerprintGiven(now())}")) fail(Problem.NO_ANSWER)
     }
 
-    /** Step 2: the Mac has just confirmed. */
+    /** Step 2 on Linux: it has just confirmed, and said what to sign. */
+    private fun tellToUnlock(reply: MacMessage.Reply) {
+        if (keyguard.isDeviceLocked) return
+        val asked = challenge?.takeIf { it.nonce == reply.nonce }
+        challenge = null
+        if (asked == null) {
+            fail(Problem.NO_ANSWER)
+            return
+        }
+        when (val result = auth.signUnlock(asked)) {
+            is HelperAuth.Result.Signed -> {
+                typed = channel.send(MacMessage.unlock(asked.nonce, result.signature))
+                if (typed) EventLog.add("Told the computer to unlock") else fail(Problem.NO_ANSWER)
+            }
+            HelperAuth.Result.Closed -> fail(Problem.EXPIRED)
+            HelperAuth.Result.Broken -> fail(Problem.LINK_LOST)
+        }
+    }
+
+    /** Step 2 on a Mac: it has just confirmed. */
     private fun typeNow() {
         if (keyguard.isDeviceLocked) return
         if (keyboard.capsLockOn) {
@@ -355,7 +426,7 @@ class UnlockService : Service(), Updater.Host {
         notifyUser(problem)
         refreshStatus()
         val status = Status.current.value
-        if (status == Status.LOCKED || status == Status.NO_PASSWORD) Problem.current.value = problem
+        if (status in Status.KEEPS_PROBLEM) Problem.current.value = problem
     }
 
     private fun notifyUser(problem: Problem) = notifications.notify(
@@ -403,13 +474,17 @@ class UnlockService : Service(), Updater.Host {
         private const val LINK_WAIT_MS = 12_000L
         private const val MESSAGE_MS = 60_000L
         private const val UPDATE_WAIT_MS = 120_000L
+        private const val CALL_MAX_MS = 60_000L
+
+        /** Without a keyboard link to say that the computer is near, most calls reach nobody. Saves battery. */
+        private const val CALL_FAR_MAX_MS = 300_000L
 
         /** On its way to the service. Not in the intent, because Android keeps copies of those. */
-        private val newLinkKey = AtomicReference<ByteArray?>()
+        private val newLinkKeys = AtomicReference<LinkKeys?>()
 
-        /** Takes over [key], and saves it once the Mac has proved that it is right. See [LinkTest]. */
-        fun checkLink(context: Context, key: ByteArray) {
-            newLinkKey.getAndSet(key)?.fill(0)
+        /** Takes over [keys], and saves them once the computer has proved that they are right. See [LinkTest]. */
+        fun checkLink(context: Context, keys: LinkKeys) {
+            newLinkKeys.getAndSet(keys)?.wipe()
             LinkTest.current.value = LinkTest.CHECKING
             start(context, ACTION_CHECK_LINK)
         }

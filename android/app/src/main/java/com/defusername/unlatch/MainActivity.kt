@@ -34,11 +34,12 @@ import com.defusername.unlatch.bluetooth.BLUETOOTH_PERMISSIONS
 import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.LinkTest
+import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.Problem
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.core.UpdateState
-import com.defusername.unlatch.protocol.LinkCode
+import com.defusername.unlatch.protocol.LinkKeys
 import com.defusername.unlatch.security.Fingerprint
 import com.defusername.unlatch.security.HelperAuth
 import com.defusername.unlatch.security.PasswordVault
@@ -116,15 +117,15 @@ class MainActivity : ComponentActivity(), HomeActions {
                 BackHandler(screen != Screen.HOME) { goBack() }
                 LaunchedEffect(screen) { hideFromScreenshots(screen.secret) }
                 LaunchedEffect(status) { readSetup() } // The service can find that the password is gone.
-                LaunchedEffect(linkTest) { if (linkTest == LinkTest.RIGHT) onLinked("Linked to your Mac") }
+                LaunchedEffect(linkTest) { if (linkTest == LinkTest.RIGHT) onLinked("Linked to your computer") }
                 when (screen) {
                     Screen.HOME ->
                         HomeScreen(setup, status, problem, Versions(BuildConfig.VERSION_NAME, macVersion, update, mayUpdate), this)
                     Screen.SETTINGS ->
-                        SettingsScreen(setup.computer, tile, update, BuildConfig.VERSION_NAME, mayUpdate, this, ::goBack)
-                    Screen.MAC_APP -> MacAppScreen(downloadPage.removePrefix("https://"), ::shareDownloadPage, ::onMacAppReady, ::goBack)
-                    Screen.COMPUTER -> ComputerScreen(::pairedComputers, ::onComputerChosen, ::makeVisible, ::goBack)
-                    Screen.CODE -> CodeScreen(scanned, linkTest, ::onCodeEntered, ::saveUnchecked, ::scanCode, ::goBack)
+                        SettingsScreen(setup.platform, setup.computer, tile, update, BuildConfig.VERSION_NAME, mayUpdate, this, ::goBack)
+                    Screen.MAC_APP -> MacAppScreen(setup.platform, downloadPage.removePrefix("https://"), ::shareDownloadPage, ::onMacAppReady, ::goBack)
+                    Screen.COMPUTER -> ComputerScreen(setup.platform, ::pairedComputers, ::onComputerChosen, ::makeVisible, ::goBack)
+                    Screen.CODE -> CodeScreen(setup.platform, scanned, linkTest, ::onCodeEntered, ::saveUnchecked, ::scanCode, ::goBack)
                     Screen.SCAN -> ScanScreen(::onCodeScanned, ::goBack)
                     Screen.PASSWORD -> PasswordScreen(setup.passwordSaved, ::onPasswordEntered, ::onPasswordDeleted, ::goBack)
                     Screen.ACTIVITY -> ActivityScreen(events, ::goBack)
@@ -153,10 +154,11 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     private fun readSetup() {
-        val linked = auth.isLinked()
+        val platform = settings.platform
+        val linked = auth.isLinked(platform)
         tile = if (settings.tileAdded) TileState.ADDED else if (Build.VERSION.SDK_INT >= 33) TileState.CAN_ADD else TileState.ADD_BY_HAND
         setup = Setup(
-            settings.macAppReady || linked, bluetoothAllowed(), settings.computerName, linked, vault.hasPassword(), settings.enabled,
+            platform, settings.macAppReady || linked, bluetoothAllowed(), settings.computerName, linked, vault.hasPassword(), settings.enabled,
             settings.firstTry, tile == TileState.CAN_ADD && !settings.tileOffered,
         )
         if (!setup.complete && screen == Screen.SETTINGS) screen = Screen.HOME // Which shows the missing step.
@@ -186,8 +188,14 @@ class MainActivity : ComponentActivity(), HomeActions {
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, downloadPage), null),
     )
 
-    private fun onMacAppReady() {
+    private fun onMacAppReady(platform: Platform) {
         settings.macAppReady = true
+        if (platform != settings.platform) {
+            settings.choosePlatform(platform)
+            auth.unlink() // From the other computer.
+            Problem.current.value = null
+            if (setup.enabled && setup.bluetoothAllowed) UnlockService.start(this, UnlockService.ACTION_RECONNECT)
+        }
         goBack()
     }
 
@@ -238,8 +246,14 @@ class MainActivity : ComponentActivity(), HomeActions {
     private fun pairedComputers(): List<Computer> =
         if (!bluetoothAllowed()) emptyList()
         else adapter.bondedDevices
-            .filter { it.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.COMPUTER }
+            .filter { isComputer(it.bluetoothClass?.majorDeviceClass) }
             .map { Computer(it.address, it.name ?: it.address) }
+
+    /** Some Linux computers do not say what they are. */
+    private fun isComputer(kind: Int?) = kind == BluetoothClass.Device.Major.COMPUTER || (
+        settings.platform == Platform.LINUX &&
+            (kind == null || kind == BluetoothClass.Device.Major.UNCATEGORIZED || kind == BluetoothClass.Device.Major.MISC)
+        )
 
     private fun onComputerChosen(computer: Computer) {
         settings.chooseComputer(computer.address, computer.name)
@@ -254,17 +268,18 @@ class MainActivity : ComponentActivity(), HomeActions {
         screen = Screen.CODE // Which tries it.
     }
 
-    private fun onCodeEntered(key: ByteArray) =
-        if (setup.enabled && setup.bluetoothAllowed) UnlockService.checkLink(this, key)
-        else saveUnchecked(key) // Asking the Mac would turn Unlatch on.
+    private fun onCodeEntered(keys: LinkKeys) =
+        if (setup.enabled && setup.bluetoothAllowed) UnlockService.checkLink(this, keys)
+        else saveUnchecked(keys) // Asking the computer would turn Unlatch on.
 
-    private fun saveUnchecked(key: ByteArray) {
-        auth.link(key)
-        key.fill(0)
-        onLinked("Link code saved")
+    private fun saveUnchecked(keys: LinkKeys) {
+        val saved = auth.link(keys, settings.platform)
+        keys.wipe()
+        if (saved) onLinked("Link code saved") else LinkTest.current.value = LinkTest.NOT_SAVED
     }
 
     private fun onLinked(message: String) {
+        if (settings.platform == Platform.LINUX && !setup.linked) settings.firstTry = true // The last step there.
         Problem.current.value = null
         toast(message)
         if (screen == Screen.CODE) goBack() else LinkTest.current.value = LinkTest.NONE
@@ -274,13 +289,13 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun addTile() {
         if (Build.VERSION.SDK_INT < 33) return
         getSystemService(StatusBarManager::class.java).requestAddTileService(
-            ComponentName(this, UnlockTile::class.java), "Unlock Mac", Icon.createWithResource(this, R.drawable.ic_notification), mainExecutor,
+            ComponentName(this, UnlockTile::class.java), "Unlock computer", Icon.createWithResource(this, R.drawable.ic_notification), mainExecutor,
         ) { result ->
             settings.tileOffered = true
             if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
                 result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
             ) settings.tileAdded = true
-            else toast("You can also edit your Quick Settings tiles and add Unlock Mac.")
+            else toast("You can also edit your Quick Settings tiles and add Unlock computer.")
             readSetup()
         }
     }
