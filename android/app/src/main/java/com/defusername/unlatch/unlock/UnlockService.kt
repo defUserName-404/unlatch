@@ -22,18 +22,21 @@ import com.defusername.unlatch.bluetooth.HidKeyboard
 import com.defusername.unlatch.bluetooth.MacChannel
 import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.LinkTest
 import com.defusername.unlatch.core.Problem
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.protocol.MacMessage
 import com.defusername.unlatch.protocol.Version
 import com.defusername.unlatch.security.HelperAuth
+import com.defusername.unlatch.security.LinkCheck
 import com.defusername.unlatch.security.PasswordVault
 import com.defusername.unlatch.security.UnlockPolicy
 import com.defusername.unlatch.update.Updater
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Ties the Mac helper, the safety rules, the vault and the keyboard together, on one thread. */
 class UnlockService : Service(), Updater.Host {
@@ -47,6 +50,7 @@ class UnlockService : Service(), Updater.Host {
     @Volatile private var stopping = false
     private var updating = false
     private val policy = UnlockPolicy { UUID.randomUUID().toString() }
+    private val linkCheck = LinkCheck { UUID.randomUUID().toString() }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var macLocked = false
     private var typed = false
@@ -155,6 +159,7 @@ class UnlockService : Service(), Updater.Host {
             ACTION_RECONNECT -> handler.post { channel.close(); keyboard.connectNow() }
             ACTION_TRY_AGAIN -> handler.post(::connectAgain)
             ACTION_REFRESH -> handler.post(::refreshStatus)
+            ACTION_CHECK_LINK -> handler.post(::startLinkCheck)
             ACTION_UNLOCK -> handler.post(::askMac)
         }
         return START_STICKY
@@ -171,6 +176,7 @@ class UnlockService : Service(), Updater.Host {
         channel.stop()
         handler.removeCallbacksAndMessages(null)
         handler.post {
+            endLinkCheck(LinkTest.NO_ANSWER)
             keyboard.stop {
                 EventLog.add("Stopped")
                 thread.quitSafely()
@@ -190,7 +196,40 @@ class UnlockService : Service(), Updater.Host {
         }
     }
 
+    private fun startLinkCheck() {
+        linkCheck.start(newLinkKey.getAndSet(null) ?: return)
+        handler.removeCallbacks(linkNotAnswered)
+        handler.postDelayed(linkNotAnswered, LINK_WAIT_MS)
+        if (channel.isConnected && greeted) askForProof() else connectAgain() // Then asks as soon as the Mac app speaks.
+    }
+
+    /** The Mac answers this whether it is locked or not. */
+    private fun askForProof() {
+        linkCheck.question()?.let { channel.send("CHECK $it") }
+    }
+
+    private val linkNotAnswered = Runnable { endLinkCheck(LinkTest.NO_ANSWER) }
+
+    private fun endLinkCheck(result: LinkTest) {
+        handler.removeCallbacks(linkNotAnswered)
+        linkCheck.stop()
+        // Not if the user has left the screen in the meantime.
+        if (LinkTest.current.compareAndSet(LinkTest.CHECKING, result)) EventLog.add("Link code: ${result.name.lowercase().replace('_', ' ')}")
+    }
+
+    private fun onProof(reply: MacMessage.Reply) {
+        val key = linkCheck.provenKey(reply)
+        if (key != null && LinkTest.current.value == LinkTest.CHECKING) auth.link(key)
+        endLinkCheck(if (key != null) LinkTest.RIGHT else LinkTest.WRONG)
+        refreshStatus()
+    }
+
     private fun onReply(reply: MacMessage.Reply) {
+        if (linkCheck.isAnswer(reply)) {
+            onProof(reply)
+            return
+        }
+        if (!policy.isAnswer(reply)) return
         if (!auth.isGenuine(reply)) {
             EventLog.add("Refused a reply without the right link code")
             fail(Problem.LINK_CHANGED)
@@ -256,10 +295,13 @@ class UnlockService : Service(), Updater.Host {
         if (!greeted) { // Not right after connecting: hearing from the Mac app shows that it is listening.
             greeted = true
             if (!Updater.current.isDevelopment) channel.send(MacMessage.version(Updater.current))
+            askForProof()
         }
         macLocked = locked
         if (!locked) {
             unlocking = false
+            if (typed) Settings(this).run { if (firstTry) firstTry = false }
+            typed = false
             handler.removeCallbacks(checkResult)
             notifications.cancel(REQUEST_ID)
             Updater.updateIfDue(applicationContext)
@@ -308,6 +350,7 @@ class UnlockService : Service(), Updater.Host {
     private fun fail(problem: Problem) {
         handler.removeCallbacks(checkResult)
         unlocking = false
+        typed = false
         EventLog.add(problem.title)
         notifyUser(problem)
         refreshStatus()
@@ -350,14 +393,26 @@ class UnlockService : Service(), Updater.Host {
         const val ACTION_RECONNECT = "reconnect"
         const val ACTION_TRY_AGAIN = "tryAgain"
         const val ACTION_REFRESH = "refresh"
+        private const val ACTION_CHECK_LINK = "checkLink"
         const val ACTION_UNLOCK = "unlock"
         private const val STATUS_CHANNEL = "status"
         private const val REQUESTS = "requests"
         private const val STATUS_ID = 1
         private const val REQUEST_ID = 2
         private const val RESULT_WAIT_MS = 10_000L
+        private const val LINK_WAIT_MS = 12_000L
         private const val MESSAGE_MS = 60_000L
         private const val UPDATE_WAIT_MS = 120_000L
+
+        /** On its way to the service. Not in the intent, because Android keeps copies of those. */
+        private val newLinkKey = AtomicReference<ByteArray?>()
+
+        /** Takes over [key], and saves it once the Mac has proved that it is right. See [LinkTest]. */
+        fun checkLink(context: Context, key: ByteArray) {
+            newLinkKey.getAndSet(key)?.fill(0)
+            LinkTest.current.value = LinkTest.CHECKING
+            start(context, ACTION_CHECK_LINK)
+        }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, UnlockService::class.java))

@@ -15,8 +15,11 @@ class UnlockPolicy(private val newNonce: () -> String) {
     /** The user touched the sensor to unlock the Mac. Returns the question to ask it. */
     fun fingerprintGiven(now: Long): String = newNonce().also { nonce = it; askedAt = now }
 
+    /** False for a late answer to an earlier question, which no longer matters. */
+    fun isAnswer(reply: MacMessage.Reply) = nonce != null && reply.nonce == nonce
+
     fun mayType(reply: MacMessage.Reply, now: Long): Boolean {
-        if (nonce == null || reply.nonce != nonce) return false
+        if (!isAnswer(reply)) return false
         nonce = null
         return reply.locked && now - askedAt in 0..REPLY_WINDOW_MS
     }

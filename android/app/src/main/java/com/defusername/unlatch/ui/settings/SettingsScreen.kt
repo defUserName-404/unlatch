@@ -12,20 +12,25 @@ import com.defusername.unlatch.ui.components.Line
 import com.defusername.unlatch.ui.components.LinkLine
 import com.defusername.unlatch.ui.components.Page
 import com.defusername.unlatch.ui.components.Rule
+import com.defusername.unlatch.ui.components.SmallButton
 
 interface SettingsActions {
     fun chooseComputer()
     fun savePassword()
     fun enterCode()
+    fun addTile()
     fun showActivity()
     fun checkForUpdates()
     fun allowUpdates()
 }
 
+/** The "Unlock Mac" tile. Before Android 13, an app cannot ask to add it. */
+enum class TileState { ADDED, CAN_ADD, ADD_BY_HAND }
+
 /** [mayUpdate] is false until the user lets this app install its own updates. */
 @Composable
 fun SettingsScreen(
-    computer: String?, update: UpdateState, version: String, mayUpdate: Boolean, actions: SettingsActions, onBack: () -> Unit,
+    computer: String?, tile: TileState, update: UpdateState, version: String, mayUpdate: Boolean, actions: SettingsActions, onBack: () -> Unit,
 ) = Page("Settings", onBack) {
     Group {
         LinkLine("Computer", computer, actions::chooseComputer)
@@ -35,7 +40,18 @@ fun SettingsScreen(
         LinkLine("Link code", "Saved", actions::enterCode)
     }
     Spacer(Modifier.height(16.dp))
-    Group { LinkLine("Activity", "What Unlatch did recently", actions::showActivity) }
+    Group {
+        Line(
+            "Quick Settings tile",
+            when (tile) {
+                TileState.ADDED -> "Added"
+                TileState.CAN_ADD -> "Unlock from any app"
+                TileState.ADD_BY_HAND -> "Edit your tiles and add Unlock Mac"
+            },
+        ) { if (tile == TileState.CAN_ADD) SmallButton("Add tile", actions::addTile) }
+        Rule()
+        LinkLine("Activity", "What Unlatch did recently", actions::showActivity)
+    }
     Spacer(Modifier.height(16.dp))
     Group {
         UpdateLine(update, version, actions::checkForUpdates)

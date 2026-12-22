@@ -145,6 +145,10 @@ fun SecondButton(label: String, enabled: Boolean = true, onClick: () -> Unit) = 
     border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant),
 ) { Text(label) }
 
+/** At the end of a [Line], for something that happens in place. */
+@Composable
+fun SmallButton(label: String, onClick: () -> Unit) = Button(onClick, shape = RoundedCornerShape(14.dp)) { Text(label) }
+
 /** For deleting. Always ask with a [DeleteDialog] first. */
 @Composable
 fun DeleteButton(label: String, onClick: () -> Unit) = TextButton(
