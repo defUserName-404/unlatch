@@ -12,7 +12,7 @@ import android.os.SystemClock
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.EventType
 
-/** Makes the phone a Bluetooth keyboard for one computer. Everything runs on [handler]. */
+/** Makes the phone a Bluetooth keyboard for one computer at a time, the one that [computer] names. Everything runs on [handler]. */
 @SuppressLint("MissingPermission") // UnlockService starts this only after permission is granted.
 class HidKeyboard(
     private val context: Context,
@@ -22,6 +22,7 @@ class HidKeyboard(
     private val onChange: () -> Unit,
 ) {
     private var hid: BluetoothHidDevice? = null
+    private var stopped = false
     private var registered = false
     private var registerTries = 0
     private var connected: BluetoothDevice? = null
@@ -29,7 +30,9 @@ class HidKeyboard(
 
     var capsLockOn = false
         private set
-    val isConnected get() = connected != null
+
+    /** The computer that everything typed goes to. */
+    val address: String? get() = connected?.address
 
     /** The phone never released an old keyboard slot. Only restarting Bluetooth clears it. */
     val isStuck get() = !registered && registerTries >= STUCK_AFTER_TRIES
@@ -46,6 +49,10 @@ class HidKeyboard(
     private val profileListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             handler.post {
+                if (stopped) { // It took so long that nobody needs it any more.
+                    adapter.closeProfileProxy(profile, proxy)
+                    return@post
+                }
                 hid = proxy as BluetoothHidDevice
                 register()
             }
@@ -118,7 +125,10 @@ class HidKeyboard(
     fun stop(done: () -> Unit) {
         val proxy = hid
         val device = connected
+        stopped = true
         hid = null // Stops the callbacks from reconnecting or re-registering.
+        handler.removeCallbacks(retryRegister)
+        handler.removeCallbacks(reconnect)
         connected = null
         if (proxy != null && device != null) proxy.disconnect(device)
         handler.postDelayed({

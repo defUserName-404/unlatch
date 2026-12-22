@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.defusername.unlatch.core.ComputerState
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.unlock.PromptActivity
@@ -15,7 +16,7 @@ class UnlockTile : TileService() {
 
     override fun onStartListening() {
         Settings(this).run { if (!tileAdded) tileAdded = true } // Added before this was kept.
-        val status = Status.current.value
+        val status = ComputerState.summary(ComputerState.all.value.values)
         qsTile?.apply {
             state = if (status == Status.LOCKED) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             subtitle = status.title

@@ -32,13 +32,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.defusername.unlatch.bluetooth.BLUETOOTH_PERMISSIONS
 import com.defusername.unlatch.bluetooth.bluetoothAllowed
+import com.defusername.unlatch.core.ComputerState
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.EventType
 import com.defusername.unlatch.core.LinkTest
 import com.defusername.unlatch.core.Platform
-import com.defusername.unlatch.core.Problem
 import com.defusername.unlatch.core.Settings
-import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.core.UpdateState
 import com.defusername.unlatch.protocol.LinkKeys
 import com.defusername.unlatch.security.Fingerprint
@@ -109,19 +108,18 @@ class MainActivity : ComponentActivity(), HomeActions {
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContent {
             UnlatchTheme {
-                val status by Status.current.collectAsState()
+                val states by ComputerState.all.collectAsState()
+                val state = states[settings.current.id] ?: ComputerState.OFF
                 val update by Updater.state.collectAsState()
-                val problem by Problem.current.collectAsState()
-                val macVersion by Status.macVersion.collectAsState()
                 val linkTest by LinkTest.current.collectAsState()
                 val events by EventLog.events.collectAsState()
                 BackHandler(screen != Screen.HOME) { goBack() }
                 LaunchedEffect(screen) { hideFromScreenshots(screen.secret) }
-                LaunchedEffect(status) { readSetup() } // The service can find that the password is gone.
+                LaunchedEffect(state.status) { readSetup() } // The service can find that the password is gone.
                 LaunchedEffect(linkTest) { if (linkTest == LinkTest.RIGHT) onLinked("Linked to your computer") }
                 when (screen) {
                     Screen.HOME ->
-                        HomeScreen(setup, status, problem, Versions(BuildConfig.VERSION_NAME, macVersion, update, mayUpdate), this)
+                        HomeScreen(setup, state.status, state.problem, Versions(BuildConfig.VERSION_NAME, state.version, update, mayUpdate), this)
                     Screen.SETTINGS ->
                         SettingsScreen(setup.platform, setup.computer, tile, update, BuildConfig.VERSION_NAME, mayUpdate, this, ::goBack)
                     Screen.MAC_APP -> MacAppScreen(setup.platform, downloadPage.removePrefix("https://"), ::shareDownloadPage, ::onMacAppReady, ::goBack)
@@ -194,8 +192,8 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (platform != settings.platform) {
             settings.choosePlatform(platform)
             auth.unlink() // From the other computer.
-            Problem.current.value = null
-            if (setup.enabled && setup.bluetoothAllowed) UnlockService.start(this, UnlockService.ACTION_RECONNECT)
+            ComputerState.clearProblem(settings.current.id)
+            if (setup.enabled && setup.bluetoothAllowed) UnlockService.start(this, UnlockService.ACTION_RECONNECT, settings.current.id)
         }
         goBack()
     }
@@ -258,7 +256,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     private fun onComputerChosen(computer: Computer) {
         settings.chooseComputer(computer.address, computer.name)
-        UnlockService.start(this, UnlockService.ACTION_RECONNECT)
+        UnlockService.start(this, UnlockService.ACTION_RECONNECT, settings.current.id)
         goBack()
     }
 
@@ -270,7 +268,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     private fun onCodeEntered(keys: LinkKeys) =
-        if (setup.enabled && setup.bluetoothAllowed) UnlockService.checkLink(this, keys)
+        if (setup.enabled && setup.bluetoothAllowed) UnlockService.checkLink(this, settings.current.id, keys)
         else saveUnchecked(keys) // Asking the computer would turn Unlatch on.
 
     private fun saveUnchecked(keys: LinkKeys) {
@@ -281,7 +279,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     private fun onLinked(message: String) {
         if (settings.platform == Platform.LINUX && !setup.linked) settings.firstTry = true // The last step there.
-        Problem.current.value = null
+        ComputerState.clearProblem(settings.current.id)
         toast(message)
         if (screen == Screen.CODE) goBack() else LinkTest.current.value = LinkTest.NONE
     }
@@ -311,7 +309,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             toast(if (saved) "Password saved" else "Not saved. Try again.")
             if (saved) {
                 if (!setup.passwordSaved) settings.firstTry = true
-                Problem.current.value = null
+                ComputerState.clearProblem(settings.current.id)
                 goBack()
             }
         }

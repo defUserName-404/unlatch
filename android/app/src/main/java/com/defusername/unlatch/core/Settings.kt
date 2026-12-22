@@ -19,11 +19,23 @@ class Settings(context: Context) {
     /** The one computer in use, or the one that setup will fill in. */
     val current: Computer get() = computers.firstOrNull() ?: Computer(Computer.FIRST)
 
+    private fun changeCurrent(change: (Computer) -> Computer) =
+        changeList { listOf(change(it.firstOrNull() ?: Computer(Computer.FIRST))) + it.drop(1) }
+
     /** The service and the screens both do this, on different threads. */
-    private fun changeCurrent(change: (Computer) -> Computer) = synchronized(LOCK) {
-        val changed = change(current)
-        prefs.edit().putString("computers", Computer.write(listOf(changed) + computers.drop(1)))
+    private fun changeList(change: (List<Computer>) -> List<Computer>) = synchronized(LOCK) {
+        prefs.edit().putString("computers", Computer.write(change(computers)))
             .remove("computer").remove("computerName").remove("linux").remove("firstTry").apply()
+    }
+
+    /** The computer that was unlocked last, by its id. */
+    val lastUnlocked: String? get() = prefs.getString("lastUnlocked", null)
+
+    fun unlocked(id: String) {
+        if (lastUnlocked != id) prefs.edit().putString("lastUnlocked", id).apply()
+        if (computers.any { it.id == id && it.firstTry }) {
+            changeList { list -> list.map { if (it.id == id) it.copy(firstTry = false) else it } }
+        }
     }
 
     /** Bluetooth address of the one computer this phone will ever type to. */

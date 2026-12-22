@@ -1,7 +1,5 @@
 package com.defusername.unlatch.core
 
-import kotlinx.coroutines.flow.MutableStateFlow
-
 /** What the user needs to know right now. Shown in the app and in the notification. */
 enum class Status(val title: String, val detail: String, val type: EventType) {
     OFF("Off", "Turn on Use Unlatch to unlock your computer.", EventType.APP),
@@ -21,12 +19,15 @@ enum class Status(val title: String, val detail: String, val type: EventType) {
     ;
 
     companion object {
-        val current = MutableStateFlow(OFF)
-
         /** In all others, the status says something more useful than the last failure does. */
         val KEEPS_PROBLEM = setOf(LOCKED, NO_PASSWORD, NOT_LINKED)
 
-        /** The version of Unlatch on the connected computer. Null if not connected, or if it did not say. */
-        val macVersion = MutableStateFlow<String?>(null)
+        /** With several computers: what the user can act on comes before what is fine, and that before what is away. */
+        val MOST_USEFUL_FIRST = listOf(
+            UPDATING, UNLOCKING, LOCKED, BLUETOOTH_STUCK, PHONE_TOO_OLD, MAC_TOO_OLD, NOT_LINKED, NO_PASSWORD,
+            READY, HELPER_AWAY, MAC_AWAY, LINUX_AWAY, BLUETOOTH_OFF, OFF,
+        )
+
+        fun away(platform: Platform) = if (platform == Platform.MAC) MAC_AWAY else LINUX_AWAY
     }
 }

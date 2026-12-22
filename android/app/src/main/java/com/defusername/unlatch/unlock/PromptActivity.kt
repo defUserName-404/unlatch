@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.widget.Toast
 import com.defusername.unlatch.MainActivity
+import com.defusername.unlatch.core.ComputerState
+import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.security.Fingerprint
 
@@ -18,9 +20,11 @@ class PromptActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        when (Status.current.value) {
+        val states = ComputerState.all.value
+        val id = intent.getStringExtra(UnlockService.COMPUTER) ?: ComputerState.toUnlock(states, Settings(this).lastUnlocked)
+        when (if (id == null) ComputerState.summary(states.values) else (states[id] ?: ComputerState.OFF).status) {
             Status.LOCKED -> Fingerprint.ask(this, "Unlock your computer", cancel) { ok ->
-                if (ok) UnlockService.start(this, UnlockService.ACTION_UNLOCK)
+                if (ok) UnlockService.start(this, UnlockService.ACTION_UNLOCK, id)
                 finish()
             }
             Status.READY -> {

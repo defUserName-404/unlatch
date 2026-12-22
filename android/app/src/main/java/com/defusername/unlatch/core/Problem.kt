@@ -1,7 +1,5 @@
 package com.defusername.unlatch.core
 
-import kotlinx.coroutines.flow.MutableStateFlow
-
 /** Why the last unlock failed. Shown in the app until the next try, and as a notification. */
 enum class Problem(val title: String, val detail: String, val fix: Fix) {
     NOT_UNLOCKED("Computer did not unlock", "If it keeps failing, save your password again.", Fix.TRY_AGAIN),
@@ -16,8 +14,4 @@ enum class Problem(val title: String, val detail: String, val fix: Fix) {
     ;
 
     enum class Fix { TRY_AGAIN, LINK, PASSWORD }
-
-    companion object {
-        val current = MutableStateFlow<Problem?>(null)
-    }
 }

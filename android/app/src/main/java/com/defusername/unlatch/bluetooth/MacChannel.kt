@@ -14,13 +14,13 @@ import kotlin.concurrent.thread
 
 /**
  * Text lines to and from Unlatch on the computer, a Mac or Linux, over the encrypted link made by Bluetooth pairing.
- * The phone calls the chosen computer and no other; see PhoneLink.swift for why the Mac cannot call.
+ * The phone calls one computer, the one at [address]; see PhoneLink.swift for why the Mac cannot call.
  */
 @SuppressLint("MissingPermission") // UnlockService starts this only after permission is granted.
 class MacChannel(
     private val adapter: BluetoothAdapter,
     private val handler: Handler,
-    private val computer: () -> String?,
+    private val address: String?,
     /** The longest pause between calls. Unlocking the phone also makes it call. */
     private val retryMaxMs: Long,
     private val onLine: (String) -> Unit,
@@ -39,7 +39,6 @@ class MacChannel(
         thread(name = "mac-channel", isDaemon = true) {
             var wait = RETRY_MIN_MS
             while (running) {
-                val address = computer()
                 if (mayCall && address != null && callOnce(address)) wait = RETRY_MIN_MS
                 if (callNow.tryAcquire(wait, TimeUnit.MILLISECONDS)) {
                     callNow.drainPermits()
@@ -63,7 +62,7 @@ class MacChannel(
         close()
     }
 
-    /** Drops a link to a computer that is no longer the chosen one. */
+    /** Drops the link. The next call makes a new one. */
     fun close() {
         try { socket?.close() } catch (_: IOException) {}
     }
@@ -82,7 +81,7 @@ class MacChannel(
             // The "secure" kind: Android requires a paired device and an encrypted link.
             adapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(SERVICE).use {
                 socket = it
-                it.connect()
+                synchronized(CALLING) { it.connect() }
                 answered = true
                 open = true
                 handler.post { EventLog.add(EventType.CONNECTION, "Unlatch on the computer connected"); onChange() }
@@ -100,6 +99,9 @@ class MacChannel(
 
     private companion object {
         const val RETRY_MIN_MS = 3_000L
+
+        /** Computers are called one after the other: calling is slow, and Android does not do it well twice at once. */
+        val CALLING = Any()
         val SERVICE: UUID = UUID.fromString("B44E88F0-5B36-46DE-A641-AF11D3086608")
     }
 }

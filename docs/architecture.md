@@ -20,13 +20,13 @@ Linux needs no keyboard: `linux/` takes the place of the Mac app, and unlocks by
 ## One unlock
 
 1. The user taps Unlatch (notification, Quick Settings tile or app). `PromptActivity` asks for a fingerprint.
-2. `UnlockService` asks `UnlockPolicy` for a new random question and sends `CHECK <nonce>`.
+2. The `ComputerSession` of that computer asks `UnlockPolicy` for a new random question and sends `CHECK <nonce>`.
 3. The Mac turns its screen on if needed, then answers with a signed `REPLY`.
-4. `HelperAuth` checks the signature. `UnlockPolicy` checks that the answer belongs to this question, says "locked", and came within 4 seconds.
-5. `PasswordVault` opens the password, and `HidKeyboard` clears the field, types it and presses Enter.
+4. `HelperAuth` checks the signature. `UnlockPolicy` checks that the answer belongs to this question and came from the computer that was asked, says "locked", and came within 4 seconds.
+5. `UnlockPolicy` checks that the keyboard is connected to that same Mac. `PasswordVault` opens the password, and `HidKeyboard` clears the field, types it and presses Enter.
 6. The Mac app reports `STATE UNLOCKED`. If that does not come within 10 seconds, the phone shows why.
 
-On Linux, the computer also sends a challenge in step 3. In step 5 the phone signs it with a key that the fingerprint opened, and the computer checks that and unlocks. `Settings.platform` says which kind of computer was chosen.
+On Linux, the computer also sends a challenge in step 3. In step 5 the phone signs it with a key that the fingerprint opened, and the computer checks that and unlocks. `Computer.platform` says which kind it is.
 
 The messages are described in [protocol.md](protocol.md).
 
@@ -41,7 +41,7 @@ The messages are described in [protocol.md](protocol.md).
 | `bluetooth/` | The keyboard and the text channel | `core` |
 | `security/` | Fingerprint prompt, password storage, signature check, the rules for typing | `core`, `protocol` |
 | `update/` | Finding and installing releases | `core`, `protocol` |
-| `unlock/` | The service that ties the rest together, the fingerprint screen, start after a restart | all of the above |
+| `unlock/` | `UnlockService` with one `ComputerSession` per computer, the fingerprint screen, start after a restart | all of the above |
 | `ui/` | Compose screens, without any logic of their own: `components/`, `home/`, `settings/`, `setup/`, `activity/` | `core`, `protocol`, `bluetooth.Keyboard` |
 | top level | `MainActivity` (setup and navigation) and `UnlockTile` (Quick Settings) | everything |
 

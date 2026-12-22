@@ -54,10 +54,10 @@ class LinkCheckTest {
     @Test fun itsAnswersNeverAllowTyping() {
         var n = 0
         val policy = UnlockPolicy { "unlock-${++n}" }
-        policy.fingerprintGiven(0)
+        policy.fingerprintGiven("AA:BB:CC:DD:EE:01", 0)
         check.start(keys())
         val reply = reply(check.question()!!, locked = true)
-        assertFalse(policy.isAnswer(reply))
-        assertFalse(policy.mayType(reply, 1))
+        assertFalse(policy.isAnswer("AA:BB:CC:DD:EE:01", reply))
+        assertFalse(policy.mayType("AA:BB:CC:DD:EE:01", reply, 1))
     }
 }
