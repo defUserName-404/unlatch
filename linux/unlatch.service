@@ -1,0 +1,12 @@
+[Unit]
+Description=Unlatch: unlock this computer with a phone
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/share/unlatch/unlatch.py run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
