@@ -42,6 +42,7 @@ import com.defusername.unlatch.R
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.EventType
 import com.defusername.unlatch.ui.components.Group
+import com.defusername.unlatch.ui.components.PAGE_MARGIN
 import com.defusername.unlatch.ui.components.Rule
 import com.defusername.unlatch.ui.components.TaskPage
 
@@ -138,4 +139,3 @@ private val EventType.icon: Int
     }
 
 /** The space that every page keeps at its sides. */
-private val PAGE_MARGIN = 24.dp

@@ -31,13 +31,20 @@ private val Dark = darkColorScheme(
     outline = Color(0xFF6F827D), outlineVariant = Color(0xFF263532),
 )
 
+/** The one dark surface of a screen, in both themes. The mark is always on it. */
+val DarkCard: Color @Composable get() = if (isSystemInDarkTheme()) Color(0xFF12332F) else Color(0xFF0B4F4A)
+val Brass = Color(0xFFFFD166)
+val OnBrass = Color(0xFF2A1F00)
+
 private val Type = Typography(
-    displaySmall = TextStyle(fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
+    headlineMedium = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
     titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
     titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 25.sp),
     bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
     labelLarge = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+    labelMedium = TextStyle(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 17.sp),
 )
 
 @Composable

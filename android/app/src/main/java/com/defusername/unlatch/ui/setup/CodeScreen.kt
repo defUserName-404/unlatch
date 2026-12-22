@@ -1,9 +1,7 @@
 package com.defusername.unlatch.ui.setup
 
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
@@ -28,13 +26,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.defusername.unlatch.R
 import com.defusername.unlatch.core.LinkTest
 import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.protocol.LinkCode
 import com.defusername.unlatch.protocol.LinkKeys
 import com.defusername.unlatch.ui.components.MainButton
 import com.defusername.unlatch.ui.components.SecondButton
-import com.defusername.unlatch.ui.components.TaskPage
+import com.defusername.unlatch.ui.components.StepBar
+import com.defusername.unlatch.ui.components.StepPage
 
 private val CodeInput = InputTransformation {
     val typed = toString()
@@ -46,17 +46,12 @@ private val CodeGroups = OutputTransformation {
 }
 
 /**
- * [onSave] gets the keys made from a complete code, and [test] then says what the computer thinks of it.
+ * Typing the code. [onSave] gets the keys made from a complete one, and [test] then says what the computer thinks of it.
  * [scanned] is a code from the QR picture, which is tried by itself.
  */
 @Composable
 fun CodeScreen(
-    platform: Platform, scanned: String?, test: LinkTest, onSave: (LinkKeys) -> Unit, onSaveUnchecked: (LinkKeys) -> Unit, onScan: () -> Unit, onBack: () -> Unit,
-) = TaskPage(
-    "Link your computer",
-    (if (platform == Platform.MAC) "On your Mac, click Unlatch in the menu bar, then Show Link Code. "
-    else "On your computer, open Unlatch from your apps. Its window shows the code. ") + "It proves that messages come from your computer.",
-    onBack,
+    bar: StepBar, platform: Platform, scanned: String?, test: LinkTest, onSave: (LinkKeys) -> Unit, onSaveUnchecked: (LinkKeys) -> Unit, onScan: () -> Unit,
 ) {
     val code = remember { TextFieldState(scanned.orEmpty()) }
     var tried by remember { mutableStateOf<String?>(null) }
@@ -73,12 +68,6 @@ fun CodeScreen(
     LaunchedEffect(Unit) { if (scanned != null) use(onSave) }
     DisposableEffect(Unit) { onDispose { code.clearText() } }
 
-    MainButton("Scan the QR code", !checking, onScan)
-    Text(
-        "Or type the code",
-        Modifier.padding(top = 28.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleMedium,
-    )
     val problem = when {
         unknownLetter && code.text.toString() == tried -> "That code has a letter Unlatch never uses. Check it again."
         result == LinkTest.WRONG -> "Your computer has a different code. Check it again."
@@ -86,24 +75,29 @@ fun CodeScreen(
         result == LinkTest.NOT_SAVED -> "This phone could not save the code. Add a fingerprint in its settings, then try again."
         else -> null
     }
-    OutlinedTextField(
-        code,
-        Modifier.fillMaxWidth().padding(bottom = 16.dp),
-        enabled = !checking,
-        label = { Text("Link code") },
-        textStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-        inputTransformation = CodeInput,
-        outputTransformation = CodeGroups,
-        isError = problem != null,
-        supportingText = { Text(problem ?: "16 letters and numbers", Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-    )
-    SecondButton(
-        if (checking) "Checking with your computer…" else if (result == LinkTest.NO_ANSWER || result == LinkTest.NOT_SAVED) "Try again" else "Link",
-        !checking && code.text.length == LinkCode.LENGTH,
-    ) { use(onSave) }
-    if (result == LinkTest.NO_ANSWER) {
-        Spacer(Modifier.height(8.dp))
-        SecondButton("Use it without checking") { use(onSaveUnchecked) }
+    StepPage(
+        bar, if (checking) "Checking the code" else "Type the code", whereIsTheCode(platform), centered = false,
+        foot = {
+            if (result == LinkTest.NO_ANSWER) SecondButton("Use it without checking") { use(onSaveUnchecked) }
+            else SecondButton("Scan it instead", !checking, R.drawable.ic_qr, onScan)
+            MainButton(
+                if (checking) "Checking with your computer…" else if (result == LinkTest.NO_ANSWER || result == LinkTest.NOT_SAVED) "Try again" else "Link",
+                !checking && code.text.length == LinkCode.LENGTH,
+            ) { use(onSave) }
+        },
+    ) {
+        OutlinedTextField(
+            code,
+            Modifier.fillMaxWidth(),
+            enabled = !checking,
+            label = { Text("Link code") },
+            textStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+            inputTransformation = CodeInput,
+            outputTransformation = CodeGroups,
+            isError = problem != null,
+            supportingText = { Text(problem ?: "16 letters and numbers", Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+            shape = RoundedCornerShape(24.dp),
+        )
     }
 }

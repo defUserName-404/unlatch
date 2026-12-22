@@ -1,20 +1,38 @@
 package com.defusername.unlatch.ui.home
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,283 +41,310 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.defusername.unlatch.R
 import com.defusername.unlatch.core.ComputerState
-import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.Problem
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.core.UpdateState
 import com.defusername.unlatch.core.UpdateState.Step
 import com.defusername.unlatch.ui.components.BarButton
+import com.defusername.unlatch.ui.components.Brass
+import com.defusername.unlatch.ui.components.DarkCard
 import com.defusername.unlatch.ui.components.Group
 import com.defusername.unlatch.ui.components.LatchMark
 import com.defusername.unlatch.ui.components.Line
-import com.defusername.unlatch.ui.components.LinkLine
+import com.defusername.unlatch.ui.components.MainButton
+import com.defusername.unlatch.ui.components.MarkCircle
+import com.defusername.unlatch.ui.components.OnBrass
+import com.defusername.unlatch.ui.components.PAGE_MARGIN
 import com.defusername.unlatch.ui.components.Page
-import com.defusername.unlatch.ui.components.Rule
 import com.defusername.unlatch.ui.components.SmallButton
-import com.defusername.unlatch.ui.components.SwitchLine
-import com.defusername.unlatch.ui.settings.SettingsActions
-import com.defusername.unlatch.ui.settings.UpdateLine
 import kotlinx.coroutines.delay
 
 /** The two apps' versions, and what the updater is doing. */
 data class Versions(val phone: String, val mac: String?, val update: UpdateState, val mayUpdate: Boolean)
 
-interface HomeActions : SettingsActions {
-    fun allowBluetooth()
-    fun installUpdate()
+interface HomeActions {
     fun openSettings()
     fun setEnabled(on: Boolean)
-    fun unlock(id: String)
+    fun installUpdate()
+    fun allowBluetooth()
+    fun turnBluetoothOn()
+    fun openBluetoothSettings()
 
-    /** Brings the keyboard to that Mac. */
+    /** Starts setting up a new one. */
+    fun addComputer()
+
+    /** Goes on with setting up a computer, at the first step that is still to do. */
+    fun continueSetup(id: String)
+    fun openComputer(id: String)
+
+    /** Shows it on the card. Nothing else. */
+    fun pick(id: String)
+    fun unlock(id: String)
     fun connect(id: String)
 
     /** Leads to where the link code or password of that computer can be entered again. */
     fun fix(id: String, fix: Problem.Fix)
-    fun connectAgain()
-    fun turnBluetoothOn()
-    fun openBluetoothSettings()
 }
 
-/** With one computer, all about that one. With several, the one that matters most now, and a line for each. */
+/** One computer on the card, and a tile for each. [picked] is the one whose tile the user tapped. */
 @Composable
-fun HomeScreen(setups: List<Setup>, states: Map<String, ComputerState>, lastUnlocked: String?, versions: Versions, actions: HomeActions) {
-    val several = setups.size > 1
-    val ready = setups.filter { it.complete }
-    val severalMacs = ready.count { it.platform == Platform.MAC } > 1
-    Page("Unlatch", action = { if (several || ready.isNotEmpty()) BarButton(R.drawable.ic_settings, "Settings", actions::openSettings) }) {
-        if (!several && ready.isEmpty()) {
-            FirstSetup(setups.first(), states, versions, actions)
+fun HomeScreen(setups: List<Setup>, states: Map<String, ComputerState>, lastUnlocked: String?, picked: String?, versions: Versions, actions: HomeActions) =
+    Page("Unlatch", action = { BarButton(R.drawable.ic_settings, "Settings", actions::openSettings) }) {
+        val front = onCard(setups, states, lastUnlocked, picked)
+        if (front == null) {
+            UpdateCard(versions, actions::installUpdate)
+            Welcome(actions::addComputer)
             return@Page
         }
-        val frontId = ComputerState.front(states.filterKeys { id -> ready.any { it.id == id } }, lastUnlocked)
-        val front = ready.firstOrNull { it.id == frontId } ?: ready.firstOrNull()
-        val state = front?.let { states[it.id] } ?: ComputerState.OFF
-        if (front == null) Panel("Set up Unlatch", "Choose a computer below to finish setting it up.", 0f)
-        else StatePanel(front, state, front.computer.takeIf { several }, versions.copy(mac = state.version), actions)
-        // In the panel above when nothing works without it.
-        if (front == null || state.status != Status.PHONE_TOO_OLD) UpdateCard(versions, actions::installUpdate)
-        when {
-            front == null -> {}
-            front.firstTry -> if (state.status == Status.READY) {
-                Card(
-                    "Try it now",
-                    "Lock ${front.computer.takeIf { several } ?: "your computer"} with " +
-                        "${if (front.platform == Platform.MAC) "Control + Command + Q" else "Super + L"}. Then unlock it here.",
-                )
-            }
-            front.offerTile -> Card("Unlock from any app", "Add Unlatch to Quick Settings") { SmallButton("Add tile", actions::addTile) }
-        }
-        if (several) {
-            Spacer(Modifier.height(16.dp))
-            Group {
-                setups.forEachIndexed { i, setup ->
-                    if (i > 0) Rule()
-                    ComputerLine(setup, states[setup.id] ?: ComputerState.OFF, severalMacs, actions)
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Group { SwitchLine("Use Unlatch", setups.first().enabled, actions::setEnabled) }
-        Text(
-            if (versions.update.step == Step.NEWEST) "Version ${versions.phone}, the newest" else "Version ${versions.phone}",
-            Modifier.fillMaxWidth().padding(top = 20.dp),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val state = states[front.id] ?: ComputerState.OFF
+        ComputerCard(front, state, versions.copy(mac = state.version), actions)
+        if (state.status != Status.PHONE_TOO_OLD) UpdateCard(versions, actions::installUpdate) // The card offers it then.
+        ComputersTitle(actions::addComputer)
+        Tiles(setups, states, front.id, actions::pick)
     }
-}
 
 @Composable
-private fun FirstSetup(setup: Setup, states: Map<String, ComputerState>, versions: Versions, actions: HomeActions) {
-    SetupSteps("Set up Unlatch", setup, states[setup.id]?.problem, versions, actions)
-    Spacer(Modifier.height(16.dp))
-    Group {
-        LinkLine("Activity", "What Unlatch did recently", actions::showActivity)
-        Rule()
-        UpdateLine(versions.update, versions.phone, actions::checkForUpdates)
-    }
-}
-
-@Composable
-private fun ComputerLine(setup: Setup, state: ComputerState, severalMacs: Boolean, actions: HomeActions) {
-    val name = setup.computer ?: "New computer"
-    val open = { actions.openComputer(setup.id) }
-    if (!setup.complete) LinkLine(name, state.problem?.title ?: "Finish setting it up", open, setup.platform.icon)
-    else if (state.status == Status.LOCKED) {
-        Line(name, state.problem?.title ?: "Locked", open, setup.platform.icon) { SmallButton("Unlock") { actions.unlock(setup.id) } }
-    } else if (state.status == Status.MAC_AWAY && severalMacs) {
-        // The keyboard may be with another Mac.
-        Line(name, "Not connected", open, setup.platform.icon) { SmallButton("Connect") { actions.connect(setup.id) } }
-    } else LinkLine(
-        name,
-        when (state.status) {
-            Status.READY -> "Unlocked"
-            Status.MAC_AWAY, Status.LINUX_AWAY -> "Not connected"
-            Status.HELPER_AWAY -> "Open Unlatch on it"
-            Status.MAC_TOO_OLD -> "Needs a newer Unlatch"
-            else -> state.status.title
-        },
-        open,
-        setup.platform.icon,
+private fun Welcome(onAdd: () -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(top = 72.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    MarkCircle(180.dp)
+    Text("Unlock with a touch", Modifier.padding(top = 32.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium)
+    Text(
+        "Your fingerprint, for your Mac and Linux computers.",
+        Modifier.padding(top = 10.dp, bottom = 56.dp, start = 24.dp, end = 24.dp),
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-/** The [name] is given only if there are several computers. */
-@Composable
-private fun StatePanel(setup: Setup, state: ComputerState, name: String?, versions: Versions, actions: HomeActions) {
-    val status = state.status
-    if (state.problem != null && status == Status.LOCKED) ProblemPanel(setup.id, state.problem, name, actions)
-    else StatusPanel(setup, status, name, versions, actions)
+    MainButton("Add a computer", icon = R.drawable.ic_add, onClick = onAdd)
 }
 
 @Composable
-private fun StatusPanel(setup: Setup, status: Status, name: String?, versions: Versions, actions: HomeActions) = when (status) {
-    Status.LOCKED -> Panel(status.title, status.detail, 3f, name) {
-        PanelButton("Unlock ${name ?: "my computer"}", onClick = { actions.unlock(setup.id) })
-    }
-    Status.UNLOCKING -> Panel(status.title, status.detail, 2f, name)
-    Status.READY -> Panel(status.title, status.detail, 3f, name)
-    Status.OFF -> Panel(status.title, status.detail, 0f)
-    Status.BLUETOOTH_OFF -> Panel(status.title, status.detail, 1f) { PanelButton("Turn on Bluetooth", onClick = actions::turnBluetoothOn) }
-    Status.BLUETOOTH_STUCK -> Panel(status.title, status.detail, 1f) {
-        PanelButton("Open Bluetooth settings", onClick = actions::openBluetoothSettings)
-    }
-    Status.MAC_AWAY, Status.LINUX_AWAY, Status.HELPER_AWAY -> Panel(status.title, status.detail, 1f, name) { ConnectButton(actions::connectAgain) }
-    Status.PHONE_TOO_OLD -> Panel(status.title, phoneTooOld(versions), 1f, name) {
-        PanelButton(
-            when (versions.update.step) {
-                Step.CHECKING -> "Checking…"
-                Step.DOWNLOADING -> "Downloading…"
-                Step.INSTALLING -> "Installing…"
-                else -> "Update now"
-            },
-            enabled = !versions.update.busy,
-            onClick = actions::installUpdate,
-        )
-    }
-    Status.MAC_TOO_OLD -> Panel(
-        status.title,
-        "It has version ${versions.mac} and this phone has ${versions.phone}. " +
-            if (setup.platform == Platform.MAC) "On your Mac, click Unlatch in the menu bar, then Check for Updates."
-            else "On your computer, download the new Unlatch-linux.tar.gz and run install.sh again.",
-        1f,
-        name,
-    )
-    Status.UPDATING, Status.NOT_LINKED, Status.NO_PASSWORD -> Panel(status.title, status.detail, 1f, name.takeIf { status != Status.UPDATING })
-}
-
-private fun phoneTooOld(versions: Versions) = when (versions.update.step) {
-    Step.CHECK_FAILED -> "Could not reach GitHub. Check this phone's internet connection."
-    Step.INSTALL_FAILED -> "The update was not installed. Try again."
-    Step.NEWEST -> "Your computer has Unlatch ${versions.mac}, but GitHub does not offer it to this phone yet. Try again later."
-    else -> "Your computer has Unlatch ${versions.mac}. This phone needs it too before it can unlock it."
-}
-
-@Composable
-private fun ProblemPanel(id: String, problem: Problem, name: String?, actions: HomeActions) = Panel(problem.title, problem.detail, 1f, name) {
-    when (problem.fix) {
-        Problem.Fix.TRY_AGAIN -> PanelButton("Try again", onClick = { actions.unlock(id) })
-        Problem.Fix.LINK -> PanelButton("Link your computer", onClick = { actions.fix(id, problem.fix) })
-        Problem.Fix.PASSWORD -> PanelButton("Save password", onClick = { actions.fix(id, problem.fix) })
-    }
-}
-
-/** A try gives no answer when it fails, so show for a moment that it is under way. */
-@Composable
-private fun ConnectButton(onClick: () -> Unit) {
-    var trying by remember { mutableStateOf(false) }
-    LaunchedEffect(trying) {
-        if (trying) {
+private fun ComputerCard(setup: Setup, state: ComputerState, versions: Versions, actions: HomeActions) {
+    var looking by remember(setup.id) { mutableStateOf(Looking.NO) }
+    LaunchedEffect(setup.id, state.status) { looking = Looking.NO }
+    LaunchedEffect(looking) {
+        if (looking == Looking.NOW) {
             delay(8_000)
-            trying = false
+            looking = Looking.FAILED
         }
     }
-    PanelButton(if (trying) "Looking for your computer…" else "Try again", enabled = !trying) {
-        trying = true
-        onClick()
+    val text = cardText(setup, state, versions, looking)
+    val tap: (() -> Unit)? = text.tap?.let { tap ->
+        {
+            when (tap) {
+                CardTap.UNLOCK -> actions.unlock(setup.id)
+                CardTap.CONNECT -> { looking = Looking.NOW; actions.connect(setup.id) }
+                CardTap.TURN_ON -> actions.setEnabled(true)
+                CardTap.BLUETOOTH_ON -> actions.turnBluetoothOn()
+                CardTap.BLUETOOTH_SETTINGS -> actions.openBluetoothSettings()
+                CardTap.ALLOW_BLUETOOTH -> actions.allowBluetooth()
+                CardTap.UPDATE -> actions.installUpdate()
+                CardTap.SET_UP -> actions.continueSetup(setup.id)
+                CardTap.LINK -> actions.fix(setup.id, Problem.Fix.LINK)
+                CardTap.PASSWORD -> actions.fix(setup.id, Problem.Fix.PASSWORD)
+            }
+        }
     }
-}
-
-/** An update that can wait. Unlocking keeps working. */
-@Composable
-internal fun UpdateCard(versions: Versions, onInstall: () -> Unit) {
-    val update = versions.update
-    if (update.step != Step.READY && update.step != Step.INSTALLING && update.step != Step.INSTALL_FAILED) return
-    val name = update.version?.let { "Version $it" } ?: "An update"
-    Card(
-        when (update.step) {
-            Step.INSTALLING -> "Installing…"
-            Step.INSTALL_FAILED -> "Update not installed"
-            else -> "$name is ready"
-        },
-        when {
-            update.step == Step.INSTALLING -> "Unlatch closes for a moment"
-            update.step == Step.INSTALL_FAILED -> "$name is still waiting"
-            !versions.mayUpdate -> "Android first asks you to allow it"
-            else -> "Takes a few seconds"
-        },
-    ) { if (!update.busy) SmallButton(if (update.step == Step.READY) "Install" else "Try again", onInstall) }
-}
-
-/** Something to know or do, below the panel. */
-@Composable
-private fun Card(title: String, detail: String, end: @Composable () -> Unit = {}) {
-    Spacer(Modifier.height(16.dp))
-    Group { Line(title, detail, end = end) }
-}
-
-/** The one dark surface on the screen, in both themes: the state at a glance. */
-@Composable
-internal fun Panel(title: String, detail: String, lit: Float, name: String? = null, action: @Composable () -> Unit = {}) {
-    val ridges by animateFloatAsState(lit, tween(700), label = "ridges")
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = PanelColor, contentColor = Color.White) {
-        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            LatchMark(
-                ridges, on = Brass, off = Color.White.copy(alpha = 0.16f), keyhole = Color.White,
-                modifier = Modifier.size(112.dp),
-            )
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(36.dp), color = DarkCard, contentColor = Color.White) {
+        Column {
+            NameButton(setup) { if (setup.complete) actions.openComputer(setup.id) else actions.continueSetup(setup.id) }
+            // All of the card below the name is one button.
             Column(
-                Modifier.padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                Modifier.fillMaxWidth()
+                    .then(if (tap == null) Modifier else Modifier.clickable(role = Role.Button, onClick = tap))
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (name != null) Text(name, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = Brass)
-                Text(title, textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmall)
+                MarkWithPadlock(
+                    open = isUnlocked(setup, state),
+                    busy = state.status == Status.UNLOCKING,
+                    strong = state.status == Status.UNLOCKING || text.tap == CardTap.UNLOCK || isUnlocked(setup, state),
+                )
+                Text(text.title, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium, fontStyle = FontStyle.Italic)
                 Text(
-                    detail,
-                    Modifier.padding(top = 6.dp),
+                    text.detail,
+                    Modifier.padding(top = 4.dp),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = Color.White.copy(alpha = 0.8f),
                 )
+                if (text.button != null) CardButton(text.button, tap)
             }
-            action()
         }
     }
 }
 
+/** Which computer the card is about. Opens its page. */
 @Composable
-private fun PanelButton(label: String, enabled: Boolean = true, onClick: () -> Unit) = Button(
-    onClick,
-    Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 56.dp),
-    enabled = enabled,
-    shape = RoundedCornerShape(16.dp),
+private fun NameButton(setup: Setup, onClick: () -> Unit) = Row(
+    Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp).fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = 0.09f)).clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(painterResource(setup.platform.icon), contentDescription = setup.platform.label, Modifier.size(22.dp))
+    Text(setup.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+    Icon(painterResource(R.drawable.ic_forward), contentDescription = null, Modifier.size(20.dp))
+}
+
+/**
+ * The mark in two circles, with a padlock on it that is open only while the computer is unlocked. The ridges light up
+ * one after the other during an unlock.
+ */
+@Composable
+private fun MarkWithPadlock(open: Boolean, busy: Boolean, strong: Boolean) = Box(
+    Modifier.padding(vertical = 20.dp).size(196.dp).background(Color.White.copy(alpha = 0.035f), CircleShape),
+    contentAlignment = Alignment.Center,
+) {
+    val lit by animateFloatAsState(if (open) 3f else if (busy) 2f else 0f, tween(900), label = "ridges")
+    Box(Modifier.size(168.dp).background(Color.White.copy(alpha = 0.07f), CircleShape), Alignment.Center) {
+        LatchMark(
+            lit, on = Brass, off = Color.White.copy(alpha = 0.26f), keyhole = Color.White.copy(alpha = if (strong) 1f else 0.45f),
+            modifier = Modifier.size(92.dp),
+        )
+    }
+    Box(
+        Modifier.align(Alignment.BottomEnd).padding(18.dp).size(48.dp).background(DarkCard, CircleShape).padding(4.dp)
+            .background(if (open) Brass else Color.White.copy(alpha = 0.2f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(if (open) R.drawable.ic_lock_open else R.drawable.ic_lock),
+            contentDescription = null,
+            Modifier.size(22.dp),
+            tint = if (open) OnBrass else Color.White.copy(alpha = if (strong) 1f else 0.6f),
+        )
+    }
+}
+
+@Composable
+private fun CardButton(label: String, onClick: (() -> Unit)?) = Button(
+    onClick ?: {},
+    Modifier.padding(top = 20.dp).heightIn(min = 52.dp),
+    enabled = onClick != null,
     colors = ButtonDefaults.buttonColors(
         containerColor = Brass,
-        contentColor = Color(0xFF2A1F00),
+        contentColor = OnBrass,
         disabledContainerColor = Color.White.copy(alpha = 0.16f),
         disabledContentColor = Color.White,
     ),
 ) { Text(label) }
 
-private val PanelColor = Color(0xFF0B3D3A)
-private val Brass = Color(0xFFFFD166)
+@Composable
+private fun ComputersTitle(onAdd: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp, bottom = 4.dp),
+    Arrangement.SpaceBetween,
+    Alignment.CenterVertically,
+) {
+    Text("Computers", Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
+    TextButton(onAdd, Modifier.semantics { contentDescription = "Add a computer" }) {
+        Icon(painterResource(R.drawable.ic_add), contentDescription = null, Modifier.size(20.dp))
+        Text("Add", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** All tiles have the same width, however many there are. They scroll sideways, up to the edges of the screen. */
+@Composable
+private fun Tiles(setups: List<Setup>, states: Map<String, ComputerState>, shown: String, onPick: (String) -> Unit) = BoxWithConstraints {
+    val density = LocalDensity.current
+    val fitting = if (density.fontScale > 1.3f) 2 else 3
+    val width = (maxWidth + TILE_GAP) / fitting - TILE_GAP
+    val visible = maxWidth
+    val scroll = rememberScrollState()
+    val index = setups.indexOfFirst { it.id == shown }
+    LaunchedEffect(index, setups.size, width) {
+        val start = with(density) { ((width + TILE_GAP) * index).roundToPx() }
+        val hidden = start + with(density) { (width - visible).roundToPx() }
+        if (start < scroll.value) scroll.animateScrollTo(start) else if (hidden > scroll.value) scroll.animateScrollTo(hidden)
+    }
+    Row(
+        Modifier.requiredWidth(visible + PAGE_MARGIN * 2).horizontalScroll(scroll).padding(horizontal = PAGE_MARGIN).height(IntrinsicSize.Min),
+        Arrangement.spacedBy(TILE_GAP),
+    ) {
+        setups.forEach { setup ->
+            Tile(setup, states[setup.id] ?: ComputerState.OFF, setup.id == shown, Modifier.width(width)) { onPick(setup.id) }
+        }
+    }
+}
+
+/** The padlock says locked or unlocked. Only anything else is written out. */
+@Composable
+private fun Tile(setup: Setup, state: ComputerState, shown: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val open = isUnlocked(setup, state)
+    val text = shortState(setup, state)
+    val padlockSaysIt = open || text == "Locked"
+    Surface(
+        modifier.fillMaxHeight().heightIn(min = 120.dp),
+        shape = TileShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(2.dp, if (shown) MaterialTheme.colorScheme.primary else Color.Transparent),
+    ) {
+        Column(
+            Modifier.selectable(shown, role = Role.RadioButton, onClick = onClick).padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Icon(painterResource(setup.platform.icon), contentDescription = setup.platform.label, Modifier.size(26.dp))
+                StateIcon(if (open) R.drawable.ic_lock_open else R.drawable.ic_lock, text.takeIf { padlockSaysIt }, strong = open || state.status == Status.LOCKED)
+            }
+            Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(4.dp)) {
+                Text(setup.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                if (!padlockSaysIt) {
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StateIcon(@DrawableRes icon: Int, description: String?, strong: Boolean) = Icon(
+    painterResource(icon), description, Modifier.size(20.dp),
+    tint = if (strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+)
+
+private val TileShape = RoundedCornerShape(24.dp)
+private val TILE_GAP = 8.dp
+
+/** An update that can wait. Unlocking keeps working. */
+@Composable
+private fun UpdateCard(versions: Versions, onInstall: () -> Unit) {
+    val update = versions.update
+    if (update.step != Step.READY && update.step != Step.INSTALLING && update.step != Step.INSTALL_FAILED) return
+    val name = update.version?.let { "Version $it" } ?: "An update"
+    Spacer(Modifier.height(14.dp))
+    Group {
+        Line(
+            when (update.step) {
+                Step.INSTALLING -> "Installing…"
+                Step.INSTALL_FAILED -> "Update not installed"
+                else -> "$name is ready"
+            },
+            when {
+                update.step == Step.INSTALLING -> "Unlatch closes for a moment"
+                update.step == Step.INSTALL_FAILED -> "$name is still waiting"
+                !versions.mayUpdate -> "Android first asks you to allow it"
+                else -> "Takes a few seconds"
+            },
+        ) { if (!update.busy) SmallButton(if (update.step == Step.READY) "Install" else "Try again", onInstall) }
+    }
+}

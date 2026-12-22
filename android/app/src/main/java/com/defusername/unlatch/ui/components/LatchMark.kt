@@ -1,8 +1,12 @@
 package com.defusername.unlatch.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -11,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
 
 // The app icon's shapes, on its 108-unit grid. Keep in step with ic_launcher_foreground.xml.
 private val Ridges = listOf(
@@ -36,4 +41,10 @@ fun LatchMark(lit: Float, on: Color, off: Color, keyhole: Color, modifier: Modif
             drawPath(Keyhole, keyhole)
         }
     }
+}
+
+/** The mark in a circle, as a picture. */
+@Composable
+fun MarkCircle(size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).background(DarkCard, CircleShape), Alignment.Center) {
+    LatchMark(3f, on = Brass, off = Color.Transparent, keyhole = Color.White, modifier = Modifier.size(size * 0.6f))
 }

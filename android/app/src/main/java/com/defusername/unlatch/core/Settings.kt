@@ -64,11 +64,6 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("tileAdded", false)
         set(value) = prefs.edit().putBoolean("tileAdded", value).apply()
 
-    /** The home screen offers the tile only once. */
-    var tileOffered: Boolean
-        get() = prefs.getBoolean("tileOffered", false)
-        set(value) = prefs.edit().putBoolean("tileOffered", value).apply()
-
     var updateCheckedAt: Long
         get() = prefs.getLong("updateCheckedAt", 0)
         set(value) = prefs.edit().putLong("updateCheckedAt", value).apply()
