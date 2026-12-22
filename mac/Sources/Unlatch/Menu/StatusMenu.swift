@@ -13,6 +13,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let updateItem = NSMenuItem(title: "", action: #selector(checkForUpdates), keyEquivalent: "")
     private let progress = ProgressWindow()
+    private lazy var codeWindow = code.map(LinkCodeWindow.init)
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
 
     init(link: PhoneLink, flow: UnlockFlow, updater: Updater, code: String?) {
@@ -66,17 +67,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func showCode() {
+        if let codeWindow { return codeWindow.show() }
         NSApp.activate()
         let alert = NSAlert()
-        guard let code else {
-            alert.messageText = "No link code"
-            alert.informativeText = "Unlatch could not save its link code. Quit it and open it again."
-            alert.runModal()
-            return
-        }
-        alert.messageText = "Link your phone"
-        alert.informativeText = "In Unlatch on your phone, choose Link your Mac, then scan this or type the code below it. Anyone with this code could pretend to be your Mac, so keep it to yourself."
-        alert.accessoryView = LinkCodeView(code: code)
+        alert.messageText = "No link code"
+        alert.informativeText = "Unlatch could not save its link code. Quit it and open it again."
         alert.runModal()
     }
 
