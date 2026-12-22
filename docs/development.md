@@ -35,7 +35,7 @@ After changing Bluetooth, the vault or the updater, try on real devices: an unlo
 
 ## Trying a build on a phone
 
-Turn off **Use Unlatch** in the app first, and wait until its notification is gone. Installing while it is connected can leave the phone's Bluetooth stuck.
+Turn off **Use Unlatch** in the app's **Settings** first, and wait until its notification is gone. Installing while it is connected can leave the phone's Bluetooth stuck.
 
 ## Logs
 

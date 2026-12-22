@@ -6,9 +6,9 @@ Unlock your Mac or Linux computer with the fingerprint sensor on your Android ph
 
 With your phone unlocked, in any app, swipe down and tap Unlatch, then touch the sensor. Your computer unlocks. If it is not connected, the app opens and says why.
 
-![Setup, linking, home with an update ready, and home in dark mode](docs/screens.png)
+![Home, adding a computer, the page of a computer, and home in dark mode](docs/screens.png)
 
-> **Status: early.** It works on a Mac mini M4 (macOS 27) with a Redmi Note 11 Pro (Android 13), about 2.5 seconds from fingerprint to unlocked. Not tested yet: waking from sleep, a dark screen, long use. **Linux support is new and has not been tried on a real computer.**
+> **Status: early.** It works on a Mac mini M4 (macOS 27) with a Redmi Note 11 Pro (Android 13), about 2.5 seconds from fingerprint to unlocked. Not tested yet: waking from sleep, a dark screen, long use. **Linux support is new, and has been tried on one computer.**
 
 ## How it works
 
@@ -26,9 +26,9 @@ The phone unlocks only when all of these are true:
 - You tapped Unlatch and touched the sensor for this one unlock. Unlocking the phone does not count.
 - The computer then answers a signed challenge saying that it is locked.
 
-With several computers, add the others in **Settings > Add another computer**. If more than one is locked, Unlatch starts with the Mac it is connected to, and **Another computer** shows the rest. One touch never unlocks more than one.
+With several computers, tap **Add** on the home screen for each. A tap on a computer there shows it in the big card, and a tap on the card unlocks it. If more than one is locked, Unlatch starts with the Mac it is connected to, and **Another computer** shows the rest. One touch never unlocks more than one.
 
-Tap Unlatch in its notification, in the app, or in Quick Settings. The app offers to add the tile; before Android 13, edit your tiles and add **Unlock computer**.
+Tap Unlatch in its notification, in the app, or in Quick Settings. The app offers to add the tile at the end of setup, and in **Settings**; before Android 13, edit your tiles and add **Unlock computer**.
 
 ## Security
 
@@ -46,7 +46,7 @@ Download the file for your computer and the one for your phone from the [latest 
 
 - **Mac** (macOS 14 or later, Apple silicon): unzip `Unlatch-mac.zip`, move Unlatch to your Applications folder and open it. Apple has not checked this app, so macOS blocks it the first time: go to System Settings > Privacy & Security and choose **Open Anyway**. Then turn on **Open at Login** in its menu.
 - **Linux** (GNOME, and probably KDE Plasma, with systemd): unpack `Unlatch-linux.tar.gz`, open a terminal in its folder and run `./install.sh`. It needs no root, and opens a small window with the link code. Later, find it in your apps. It needs GTK 4, which GNOME already has. `./install.sh --remove` removes it.
-- **Phone** (Android 11 or later): open `Unlatch.apk` and allow your browser to install apps. Then open Unlatch and follow its steps. It checks the link code with your computer, and ends with a first try.
+- **Phone** (Android 11 or later): open `Unlatch.apk` and allow your browser to install apps. Then open Unlatch, tap **Add a computer** and follow its steps. It checks the link code with your computer, and ends with a first try.
 
 ## Updates
 
@@ -58,12 +58,12 @@ On the phone, an update that is ready appears on the home screen. Tap **Install*
 
 If a new version no longer works with the other app, unlocking stops until both have it, and the apps say which one to update. [How updates work](docs/releasing.md#how-the-apps-update)
 
-Before removing the phone app, turn off **Use Unlatch** in it. Otherwise Android's Bluetooth can get stuck until you turn it off and on.
+Before removing the phone app, turn off **Use Unlatch** in its **Settings**. Otherwise Android's Bluetooth can get stuck until you turn it off and on.
 
 ## Limits
 
 - Mac passwords must use characters found on a US keyboard.
-- A computer works with one phone. A phone works with several computers, but **this has not been tried on real ones yet**.
+- A computer works with one phone. A phone works with several computers, which has been tried with one Mac and one Linux computer, **but not yet with several Macs**.
 - With several Macs, unlocking another one than last time takes longer: the phone can be a keyboard for only one at a time.
 - On Linux, it opens the lock screen, not the login screen after a restart. Lock screens that ignore `loginctl unlock-session`, such as plain swaylock, do not work.
 
