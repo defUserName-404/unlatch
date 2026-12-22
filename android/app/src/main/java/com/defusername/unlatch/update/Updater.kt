@@ -13,6 +13,8 @@ import com.defusername.unlatch.MainActivity
 import com.defusername.unlatch.R
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.Settings
+import com.defusername.unlatch.core.UpdateState
+import com.defusername.unlatch.core.UpdateState.Step
 import com.defusername.unlatch.protocol.Version
 import java.io.File
 import java.io.IOException
@@ -28,12 +30,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * key, so a changed download or a stolen GitHub account is not enough to replace this app.
  */
 object Updater {
-    /** [ready] is true when a downloaded update waits for a tap. */
-    data class State(val text: String, val ready: Boolean = false)
+    /** What to do once a new version has been downloaded. */
+    enum class Then { WAIT, INSTALL_BY_ITSELF, INSTALL_FOR_USER }
 
-    private val current = Version.parse(BuildConfig.VERSION_NAME) ?: Version(0, 0, 0)
+    val current = Version.parse(BuildConfig.VERSION_NAME) ?: Version(0, 0, 0)
     private val busy = AtomicBoolean(false)
-    val state = MutableStateFlow(State("Version $current. Tap to check"))
+    val state = MutableStateFlow(UpdateState(if (current.isDevelopment) Step.DEVELOPMENT else Step.IDLE))
 
     /** Whoever must let go of Bluetooth before Android replaces this app. */
     interface Host {
@@ -48,10 +50,26 @@ object Updater {
 
     /** Called right after the Mac unlocked: the moment when Unlatch is needed least. */
     fun updateIfDue(context: Context) {
-        val settings = Settings(context)
-        if (System.currentTimeMillis() - settings.updateCheckedAt < TimeUnit.HOURS.toMillis(12)) return
-        check(context, thenInstall = true)
+        if (isDue(context)) check(context, Then.INSTALL_BY_ITSELF)
     }
+
+    /**
+     * Called when the user opens the app. Needs no connection to the Mac, so it also works when the two
+     * apps no longer understand each other. Never installs: that would close the app in front of the user.
+     */
+    fun appOpened(context: Context) {
+        if (current.isDevelopment || state.value.busy || state.value.step == Step.READY) return
+        val due = isDue(context)
+        if (!due && state.value.step != Step.IDLE) return
+        inBackground {
+            val waiting = downloaded(context) // From before this app was last closed.
+            if (waiting != null && waiting > current) state.value = UpdateState(Step.READY, waiting.toString())
+            else if (due) look(context, Then.WAIT)
+        }
+    }
+
+    private fun isDue(context: Context) =
+        System.currentTimeMillis() - Settings(context).updateCheckedAt >= TimeUnit.HOURS.toMillis(12)
 
     /**
      * The Mac app says which version it is. If that is newer, the next [updateIfDue] looks at GitHub
@@ -64,47 +82,57 @@ object Updater {
         settings.updateCheckedAt = 0
     }
 
-    fun check(context: Context, thenInstall: Boolean) = inBackground {
-        if (current.isDevelopment) {
-            state.value = State("Development build. It does not update itself")
-            return@inBackground
-        }
-        state.value = State("Checking…")
+    fun check(context: Context, then: Then) = inBackground { look(context, then) }
+
+    private fun look(context: Context, then: Then) {
+        if (current.isDevelopment) return
+        state.value = UpdateState(Step.CHECKING)
         try {
             val newest = Version.parse(open("version.txt").use { it.readNBytesCompat(MAX_VERSION_BYTES) }.decodeToString())
                 ?: throw IOException("no version")
             Settings(context).updateCheckedAt = System.currentTimeMillis()
             if (newest <= current) {
                 file(context).delete()
-                state.value = State("Version $current, the newest")
-                return@inBackground
+                state.value = UpdateState(Step.NEWEST)
+                return
             }
             if (downloaded(context) != newest) {
-                state.value = State("Downloading version $newest…")
+                state.value = UpdateState(Step.DOWNLOADING, newest.toString())
                 open("Unlatch.apk").use { from -> file(context).outputStream().use { from.copyTo(it) } }
                 if (downloaded(context) != newest) throw IOException("wrong file")
             }
-            state.value = State("Version $newest is ready. Tap to install", ready = true)
-            if (!thenInstall) return@inBackground
-            if (canInstall(context) && !Settings(context).updatesNeedTap) installNow(context, userIsHere = false)
-            else tellReady(context)
+            state.value = UpdateState(Step.READY, newest.toString())
+            when (then) {
+                Then.WAIT -> Unit
+                Then.INSTALL_FOR_USER -> installNow(context, userIsHere = true)
+                Then.INSTALL_BY_ITSELF ->
+                    if (canInstall(context) && !Settings(context).updatesNeedTap) installNow(context, userIsHere = false)
+                    else tellReady(context)
+            }
         } catch (e: IOException) {
             EventLog.add("Could not check for updates: ${e.message}")
-            state.value = State("Could not check for updates. Tap to try again")
+            state.value = UpdateState(Step.CHECK_FAILED)
         }
     }
 
     fun install(context: Context) = inBackground { installNow(context, userIsHere = true) }
 
-    fun failed(context: Context, why: String) {
+    fun failed(why: String) {
         EventLog.add("Update not installed: $why")
-        state.value = State("Update not installed. Tap to try again", ready = file(context).exists())
+        state.value = UpdateState(Step.INSTALL_FAILED, state.value.version)
         host?.resumeAfterUpdate()
+    }
+
+    /** Android's question was left unanswered, so the update still waits. */
+    fun gaveUp() {
+        if (state.value.step == Step.INSTALLING) state.value = UpdateState(Step.READY, state.value.version)
     }
 
     fun needsTap(context: Context) {
         Settings(context).updatesNeedTap = true
-        failed(context, "this phone asks for a tap first")
+        EventLog.add("The update waits for a tap")
+        state.value = UpdateState(Step.READY, state.value.version)
+        host?.resumeAfterUpdate()
         tellReady(context)
     }
 
@@ -120,7 +148,7 @@ object Updater {
             Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Unlatch update ready")
-                .setContentText("Open Unlatch and tap Updates to install it.")
+                .setContentText("Open Unlatch to install it.")
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .build(),
@@ -128,6 +156,7 @@ object Updater {
     }
 
     private fun installNow(context: Context, userIsHere: Boolean) {
+        state.value = UpdateState(Step.INSTALLING, state.value.version)
         host?.pauseForUpdate() // After the update, BootReceiver starts the service again.
         val installer = context.packageManager.packageInstaller
         var id = -1
@@ -151,7 +180,7 @@ object Updater {
             }
         } catch (e: Exception) { // Not only IOException: the installer also throws unchecked ones.
             if (id != -1) runCatching { installer.abandonSession(id) }
-            failed(context, e.message ?: e.javaClass.simpleName)
+            failed(e.message ?: e.javaClass.simpleName)
         }
     }
 
