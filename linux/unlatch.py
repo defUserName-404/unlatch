@@ -8,9 +8,11 @@ import json
 import os
 import socket
 import sys
+import threading
 import time
 
 import unlatch_core as core
+import unlatch_update as updater
 
 SERVICE_UUID = "b44e88f0-5b36-46de-a641-af11d3086608"
 PROFILE_PATH = "/com/defusername/unlatch"
@@ -28,7 +30,10 @@ APP_ID = "com.defusername.unlatch"
 # What the service tells the window, on this user's own bus. Nothing secret, and it takes no orders.
 STATUS_NAME = f"{APP_ID}.Status"
 STATUS_PATH = "/com/defusername/unlatch/Status"
-STATUS_XML = f'<node><interface name="{STATUS_NAME}"><property name="State" type="s" access="read"/></interface></node>'
+STATUS_XML = f'''<node><interface name="{STATUS_NAME}">
+  <property name="State" type="s" access="read"/>
+  <property name="Phone" type="s" access="read"/>
+</interface></node>'''
 NO_BLUETOOTH, WAITING, CONNECTED = "no-bluetooth", "waiting", "connected"
 
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "unlatch")
@@ -39,6 +44,7 @@ OLD_CODE_FILE = os.path.join(CONFIG_DIR, "link-code")  # From test versions, who
 RUNTIME_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "unlatch")
 CODE_FILE = os.path.join(RUNTIME_DIR, "link-code")
 CODE_SECONDS = 600
+UPDATE_LOCK = os.path.join(RUNTIME_DIR, "update.lock")
 
 
 def log(text):
@@ -172,20 +178,22 @@ def run():
         """Says what is going on, for the window. Unlocking works without it."""
 
         def __init__(self):
-            self.state = NO_BLUETOOTH
+            self.values = {"State": NO_BLUETOOTH, "Phone": ""}  # Phone: the version of its app.
             self.bus = None
             try:
                 self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
                 node = Gio.DBusNodeInfo.new_for_xml(STATUS_XML)
-                self.bus.register_object(STATUS_PATH, node.interfaces[0], None, lambda *_: GLib.Variant("s", self.state), None)
+                self.bus.register_object(
+                    STATUS_PATH, node.interfaces[0], None, lambda *asked: GLib.Variant("s", self.values[asked[4]]), None
+                )
                 Gio.bus_own_name_on_connection(self.bus, STATUS_NAME, Gio.BusNameOwnerFlags.NONE, None, None)
             except GLib.Error as error:
                 log(f"The window cannot show the state: {error.message}")
 
-        def set(self, state):
-            self.state = state
+        def set(self, value, name="State"):
+            self.values[name] = value
             if self.bus is not None:
-                changed = GLib.Variant("(sa{sv}as)", (STATUS_NAME, {"State": GLib.Variant("s", state)}, []))
+                changed = GLib.Variant("(sa{sv}as)", (STATUS_NAME, {name: GLib.Variant("s", value)}, []))
                 self.bus.emit_signal(None, STATUS_PATH, PROPERTIES, "PropertiesChanged", changed)
 
     class PhoneLink:
@@ -296,6 +304,7 @@ def run():
             self.watch = GLib.io_add_watch(
                 phone.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.readable
             )
+            self.status.set("", "Phone")
             log("Phone connected")
             self.status.set(CONNECTED)
             self.flow.connected()
@@ -325,9 +334,13 @@ def run():
                 self.close()
                 return False
             for line in self.lines.append(data):
+                before = self.flow.phone_version
                 happened = self.flow.received(line)
                 if happened:
                     log(happened)
+                if self.flow.phone_version != before:
+                    self.status.set(".".join(map(str, self.flow.phone_version)), "Phone")
+                    schedule.phone_has(self.flow.phone_version, version())
             return self.socket is phone
 
         def send(self, line):
@@ -346,8 +359,39 @@ def run():
             else:
                 self.close()  # It did not link, or was removed. When this computer is locked is not its business.
 
+    schedule = updater.Schedule(time.time)
+    checking = False
+
+    def check_for_update():
+        """Never while locked, so an update does not get in the way of an unlock."""
+        nonlocal checking
+        if not checking and schedule.due() and not is_locked():
+            checking = True
+            schedule.started()
+            threading.Thread(target=look_for_update).start()  # A download must not hold up an unlock.
+        return GLib.SOURCE_CONTINUE
+
+    def look_for_update():
+        nonlocal checking
+        outcome = None
+        try:
+            outcome = updater.update(
+                version(), UPDATE_LOCK, may_install=lambda: not is_locked(), found=lambda new: log(f"Found Unlatch {new}")
+            )
+            if outcome == updater.INSTALLED:
+                log("Installed the update. Starting again")
+                updater.restart()
+        except updater.Problem as problem:
+            outcome = problem
+            log(f"Could not update: {problem}")
+        finally:
+            schedule.finished(outcome)
+            checking = False
+
     remove(OLD_CODE_FILE)
     link = PhoneLink()
+    check_for_update()
+    GLib.timeout_add_seconds(30, check_for_update)
     try:
         GLib.MainLoop().run()
     finally:

@@ -1,5 +1,6 @@
 #!/bin/sh
 # install.sh            Installs or updates Unlatch for the current user. Needs no root.
+# install.sh --update   The same for an update that Unlatch runs itself: restarts and opens nothing.
 # install.sh --remove   Removes it, including the linked phone.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -21,11 +22,16 @@ command -v systemctl >/dev/null || fail "this needs a Linux with systemd"
 if [ "${1:-}" = --remove ]; then
     systemctl --user disable --now unlatch.service 2>/dev/null || true
     rm -f "$units/unlatch.service" "$menu" "$icon" "$config/link-code" "$config/phone.json"
-    rm -rf "$app"
+    rm -rf "$app" "$app.new" "$app.old"
     refresh_icons
     systemctl --user daemon-reload
     echo "Unlatch is removed."
     exit 0
+fi
+update=
+if [ "${1:-}" = --update ]; then
+    update=yes
+    shift
 fi
 [ $# -eq 0 ] || fail "unknown option $1"
 
@@ -38,16 +44,22 @@ systemctl cat bluetooth.service >/dev/null 2>&1 || fail "BlueZ is missing. Insta
 picture=$here/icon.png
 [ -f "$picture" ] || picture=$here/../docs/icon.png # In a clone.
 
-mkdir -p "$app" "$units" "$(dirname "$icon")" "$(dirname "$menu")"
-rm -f "$app/VERSION" # Not in a development build.
-cp "$here/unlatch.py" "$here/unlatch_core.py" "$here/unlatch_p256.py" "$here/unlatch_window.py" "$app/"
-[ ! -f "$here/VERSION" ] || cp "$here/VERSION" "$app/"
-chmod 755 "$app/unlatch.py"
+mkdir -p "$units" "$(dirname "$icon")" "$(dirname "$menu")"
+# Put together next to the old one and then swapped in, so a failure leaves no mix of two versions.
+rm -rf "$app.new" "$app.old"
+mkdir -p "$app.new"
+cp "$here/unlatch.py" "$here/unlatch_core.py" "$here/unlatch_p256.py" "$here/unlatch_update.py" "$here/unlatch_window.py" "$app.new/"
+[ ! -f "$here/VERSION" ] || cp "$here/VERSION" "$app.new/" # Not in a development build.
+chmod 755 "$app.new/unlatch.py"
+[ ! -d "$app" ] || mv "$app" "$app.old"
+mv "$app.new" "$app"
+rm -rf "$app.old"
 cp "$picture" "$icon"
 refresh_icons # Before the menu entry, which makes the desktop look for the icon.
 sed "s|@APP@|$app|" "$here/$id.desktop" >"$menu"
 cp "$here/unlatch.service" "$units/"
 systemctl --user daemon-reload
+[ -z "$update" ] || exit 0 # Unlatch restarts itself, once this is done.
 systemctl --user enable unlatch.service
 systemctl --user restart unlatch.service
 

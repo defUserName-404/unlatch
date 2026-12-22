@@ -66,12 +66,12 @@ def _add(a, b):
 
 
 def verify(public, text, signature):
-    """True only if [signature] was made for [text] with the private key that belongs to [public]."""
+    """True only if [signature] was made for [text], or bytes, with the private key that belongs to [public]."""
     point, numbers = read_point(public), _read_signature(signature)
     if point is None or numbers is None:
         return False
     r, s = numbers
-    digest = int.from_bytes(hashlib.sha256(text.encode()).digest(), "big")
+    digest = int.from_bytes(hashlib.sha256(text.encode() if isinstance(text, str) else text).digest(), "big")
     inverse = pow(s, -1, N)
     first, second = digest * inverse % N, r * inverse % N
     both, total = _add(G, point), None

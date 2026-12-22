@@ -98,6 +98,16 @@ class FlowTest(unittest.TestCase):
         return "challenge-1"
 
 
+class PhoneVersionTest(FlowTest):
+    def test_keeps_what_the_phone_says_for_this_connection(self):
+        self.assertIsNone(self.flow.phone_version)
+        self.flow.received("VERSION 2.1.0")
+        self.flow.received("VERSION nonsense")
+        self.assertEqual((2, 1, 0), self.flow.phone_version)
+        self.flow.connected()
+        self.assertIsNone(self.flow.phone_version)
+
+
 class UnlockTest(FlowTest):
     def ask(self, nonce="nonce-1", signature=SIGNED):
         return self.flow.received(f"UNLOCK {nonce} {signature}")
