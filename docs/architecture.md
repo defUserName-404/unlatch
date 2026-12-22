@@ -77,6 +77,7 @@ Everything runs on the main thread, except unpacking and checking an update.
 | `unlatch_core.py` | Messages, signatures, the rules for unlocking, the QR code. No D-Bus or Bluetooth, so all of it is tested |
 | `unlatch.py` | Bluetooth through BlueZ, the lock state through logind, and its state for the window |
 | `unlatch_p256.py` | Checks the phone's signature. Python cannot do that by itself, and so nothing has to be installed |
+| `unlatch_update.py` | Finding, checking and installing releases. No D-Bus or GTK, so all of it is tested |
 | `unlatch_window.py` | The window: links or removes a phone, and shows the state. A process of its own, which the service does not need |
 | `unlatch.service` | Starts it with the desktop, as the user |
 | `com.defusername.unlatch.desktop` | The entry among the apps |
