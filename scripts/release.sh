@@ -1,5 +1,5 @@
 #!/bin/sh
-# release.sh build v1.2.3     Builds, tests and signs both apps from that tag, into build/release/.
+# release.sh build v1.2.3     Builds and tests all apps from that tag, and signs those for Android and Mac, into build/release/.
 # release.sh publish v1.2.3   Waits for the tag to reach GitHub, then uploads them as a release.
 # Normally run by .githooks/pre-push. Keys: ~/.unlatch-release, see docs/releasing.md.
 set -eu
@@ -38,6 +38,16 @@ build() {
     "$src/mac/build.sh" >"$out/mac-build.log" 2>&1 || fail "Mac build failed, see $out/mac-build.log"
     ditto -c -k --keepParent "$src/mac/build/Unlatch.app" "$out/Unlatch-mac.zip"
 
+    echo "release: building $tag for Linux"
+    /usr/bin/python3 -B "$src/linux/tests/test_core.py" >"$out/linux-test.log" 2>&1 || fail "Linux tests failed, see $out/linux-test.log"
+    linux=$src/build/unlatch-linux
+    mkdir -p "$linux"
+    cp "$src/linux/unlatch.py" "$src/linux/unlatch_core.py" "$src/linux/unlatch_window.py" \
+        "$src/linux/unlatch.service" "$src/linux/com.defusername.unlatch.desktop" "$src/linux/install.sh" "$linux/"
+    cp "$src/docs/icon.png" "$linux/icon.png"
+    echo "$version" >"$linux/VERSION"
+    COPYFILE_DISABLE=1 tar -czf "$out/Unlatch-linux.tar.gz" --uid 0 --gid 0 -C "$src/build" unlatch-linux
+
     echo "$version" >"$out/version.txt" # What the apps read to find out about a new version.
     echo "release: $tag is built"
 }
@@ -50,7 +60,7 @@ publish() {
     done
     case $tag in *-*) pre=--prerelease ;; *) pre=--latest ;; esac
     cd "$root"
-    gh release create "$tag" "$out/Unlatch.apk" "$out/Unlatch-mac.zip" "$out/version.txt" \
+    gh release create "$tag" "$out/Unlatch.apk" "$out/Unlatch-mac.zip" "$out/Unlatch-linux.tar.gz" "$out/version.txt" \
         --verify-tag --title "Unlatch $version" --generate-notes $pre
     osascript -e "display notification \"$tag is on GitHub\" with title \"Unlatch released\"" >/dev/null 2>&1 || true
 }
