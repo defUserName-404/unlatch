@@ -141,6 +141,9 @@ class Window(Gtk.ApplicationWindow):
 
 
 def show():
+    # X11 desktops find the menu entry, and so the icon, by the program's name. Wayland uses the application's ID.
+    GLib.set_prgname(unlatch.APP_ID)
+    Gtk.Window.set_default_icon_name(unlatch.APP_ID)
     application = Gtk.Application(application_id=unlatch.APP_ID)
     # Opening it a second time brings the first window to the front.
     application.connect("activate", lambda app: (app.get_active_window() or Window(app)).present())

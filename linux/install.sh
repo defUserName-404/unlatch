@@ -6,12 +6,15 @@ here=$(cd "$(dirname "$0")" && pwd)
 app=$HOME/.local/share/unlatch
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 id=com.defusername.unlatch
-icon=$data/icons/hicolor/256x256/apps/$id.png
+icons=$data/icons/hicolor
+icon=$icons/256x256/apps/$id.png
 menu=$data/applications/$id.desktop
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 config=${XDG_CONFIG_HOME:-$HOME/.config}/unlatch
 
 fail() { echo "unlatch: $1" >&2; exit 1; }
+# Desktops keep a list of icons, and read the folder again only when it is newer than that list.
+refresh_icons() { [ ! -d "$icons" ] || touch "$icons"; }
 [ "$(id -u)" -ne 0 ] || fail "run this as yourself, not as root"
 command -v systemctl >/dev/null || fail "this needs a Linux with systemd"
 
@@ -19,6 +22,7 @@ if [ "${1:-}" = --remove ]; then
     systemctl --user disable --now unlatch.service 2>/dev/null || true
     rm -f "$units/unlatch.service" "$menu" "$icon" "$config/link-code" "$config/phone.json"
     rm -rf "$app"
+    refresh_icons
     systemctl --user daemon-reload
     echo "Unlatch is removed."
     exit 0
@@ -40,6 +44,7 @@ cp "$here/unlatch.py" "$here/unlatch_core.py" "$here/unlatch_p256.py" "$here/unl
 [ ! -f "$here/VERSION" ] || cp "$here/VERSION" "$app/"
 chmod 755 "$app/unlatch.py"
 cp "$picture" "$icon"
+refresh_icons # Before the menu entry, which makes the desktop look for the icon.
 sed "s|@APP@|$app|" "$here/$id.desktop" >"$menu"
 cp "$here/unlatch.service" "$units/"
 systemctl --user daemon-reload
