@@ -23,7 +23,7 @@ The password is never logged, backed up or sent to the Mac app. On the phone, th
 - **Recorded messages played again.** Every question is new and is answered once.
 - **Typing the password into an open app.** The phone types only after the Mac has just said it is locked.
 - **Unlocking more than you meant to.** One fingerprint unlocks one computer, also if several are locked.
-- **A fake update.** Android accepts only an app signed with the same key. The Mac app checks the same thing before replacing itself. Neither installs an older version.
+- **A fake update.** Android accepts only an app signed with the same key. The Mac app checks the same thing before replacing itself, and the Linux app checks the download against a public key that it came with. None installs an older version.
 - **A new fingerprint added by someone who knows your phone's PIN** does not open the password, because it destroys the key.
 
 ## What is different on Linux
@@ -33,7 +33,7 @@ The password is never logged, backed up or sent to the Mac app. On the phone, th
 - **Someone at your unlocked computer can link their own phone.** It then takes the place of yours, which stops working, so you would notice. Lock the screen when you leave. The Unlatch window names the linked phone and can remove it.
 - **Any program that runs as you can unlock the screen.** That is how Linux works, with or without Unlatch.
 - **No password is involved**, on the phone or over Bluetooth.
-- **Downloads are not checked.** The Linux files are not signed, and do not update themselves.
+- **The first install is not checked.** Only updates are. What you download and run by hand is as trustworthy as GitHub and your connection to it.
 
 ## What it does not protect against
 

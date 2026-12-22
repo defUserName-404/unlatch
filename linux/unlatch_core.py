@@ -80,6 +80,23 @@ class LineBuffer:
         return [line.decode("utf-8", "replace") for line in lines]
 
 
+def parse_version(text):
+    """A version like 1.2.3 as numbers, or None. A suffix such as "-test" is dropped. Must behave like Version.swift."""
+    parts = text.strip().split("-")[0].split(".")
+    if len(parts) != 3 or not all(part and set(part) <= set("0123456789") for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def is_development(version):
+    return version == (0, 0, 0)
+
+
+def works_with(mine, theirs):
+    """A new first number means that the apps no longer understand each other. Development builds work with all."""
+    return mine[0] == theirs[0] or is_development(mine) or is_development(theirs)
+
+
 class UnlockFlow:
     """This computer's half of linking and unlocking.
 
@@ -101,10 +118,12 @@ class UnlockFlow:
         self._new_challenge = new_challenge
         self._announced = None
         self._challenge = None
+        self.phone_version = None  # What the phone on this connection says it has.
 
     def connected(self):
         self._announced = None
         self._challenge = None
+        self.phone_version = None
         self.report_state()
 
     def report_state(self):
@@ -126,6 +145,8 @@ class UnlockFlow:
             return self._unlock_asked(parts[1], parts[2])
         if len(parts) == 4 and parts[0] == "LINK" and parts[1]:
             return self._link_asked(*parts[1:])
+        if len(parts) == 2 and parts[0] == "VERSION":
+            self.phone_version = parse_version(parts[1]) or self.phone_version
         return None
 
     def _link_asked(self, nonce, public, signature):

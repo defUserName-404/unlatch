@@ -1,5 +1,5 @@
 #!/bin/sh
-# release.sh build v1.2.3     Builds and tests all apps from that tag, and signs those for Android and Mac, into build/release/.
+# release.sh build v1.2.3     Builds, tests and signs all apps from that tag, into build/release/.
 # release.sh publish v1.2.3   Waits for the tag to reach GitHub, then uploads them as a release.
 # Normally run by .githooks/pre-push. Keys: ~/.unlatch-release, see docs/releasing.md.
 set -eu
@@ -14,7 +14,7 @@ version=${tag#v}
 out=$root/build/release/$tag
 
 build() {
-    [ -f "$keys/env" ] || fail "no signing keys in $keys"
+    [ -f "$keys/env" ] && [ -f "$keys/linux.pem" ] || fail "no signing keys in $keys"
     set -a; . "$keys/env"; set +a
     gh release view "$tag" >/dev/null 2>&1 && fail "$tag is already released. Use a new version"
     src=$(mktemp -d)
@@ -42,11 +42,18 @@ build() {
     /usr/bin/python3 -B -m unittest discover -s "$src/linux/tests" >"$out/linux-test.log" 2>&1 || fail "Linux tests failed, see $out/linux-test.log"
     linux=$src/build/unlatch-linux
     mkdir -p "$linux"
-    cp "$src/linux/unlatch.py" "$src/linux/unlatch_core.py" "$src/linux/unlatch_p256.py" "$src/linux/unlatch_window.py" \
+    cp "$src/linux/unlatch.py" "$src/linux/unlatch_core.py" "$src/linux/unlatch_p256.py" "$src/linux/unlatch_update.py" \
+        "$src/linux/unlatch_window.py" \
         "$src/linux/unlatch.service" "$src/linux/com.defusername.unlatch.desktop" "$src/linux/install.sh" "$linux/"
     cp "$src/docs/icon.png" "$linux/icon.png"
     echo "$version" >"$linux/VERSION"
     COPYFILE_DISABLE=1 tar -czf "$out/Unlatch-linux.tar.gz" --uid 0 --gid 0 -C "$src/build" unlatch-linux
+    signature=$out/Unlatch-linux.tar.gz.sig
+    openssl dgst -sha256 -sign "$keys/linux.pem" -passin env:UNLATCH_KEY_PASSWORD -out "$signature" "$out/Unlatch-linux.tar.gz"
+    # Checked with the key that the app has. A release signed with another would never be installed.
+    /usr/bin/python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import unlatch_update as u
+sys.exit(not u.signed(open(sys.argv[2], "rb").read(), open(sys.argv[3], "rb").read()))' \
+        "$src/linux" "$out/Unlatch-linux.tar.gz" "$signature" || fail "the Linux signature does not match the key in unlatch_update.py"
 
     echo "$version" >"$out/version.txt" # What the apps read to find out about a new version.
     echo "release: $tag is built"
@@ -60,7 +67,7 @@ publish() {
     done
     case $tag in *-*) pre=--prerelease ;; *) pre=--latest ;; esac
     cd "$root"
-    gh release create "$tag" "$out/Unlatch.apk" "$out/Unlatch-mac.zip" "$out/Unlatch-linux.tar.gz" "$out/version.txt" \
+    gh release create "$tag" "$out/Unlatch.apk" "$out/Unlatch-mac.zip" "$out/Unlatch-linux.tar.gz" "$out/Unlatch-linux.tar.gz.sig" "$out/version.txt" \
         --verify-tag --title "Unlatch $version" --generate-notes $pre
     osascript -e "display notification \"$tag is on GitHub\" with title \"Unlatch released\"" >/dev/null 2>&1 || true
 }

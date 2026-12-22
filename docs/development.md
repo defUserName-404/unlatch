@@ -6,7 +6,7 @@
 - JDK 17. Newer versions may not work: Gradle fails on JDK 25 here. If it is not your default, set `JAVA_HOME`
 - The Android SDK
 
-The Linux helper needs no build. Its tests run anywhere with Python 3.9 or later.
+The Linux helper needs no build. Its tests run anywhere with Python 3.9 or later and the `openssl` command.
 
 ## Build
 

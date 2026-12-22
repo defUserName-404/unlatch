@@ -3,6 +3,9 @@
 The service in unlatch.py does the work, and keeps running when this is closed.
 """
 
+import os
+import threading
+
 import gi
 
 gi.require_version("Gdk", "4.0")
@@ -11,6 +14,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 import unlatch
 import unlatch_core as core
+import unlatch_update as updater
 
 STATES = {
     None: ("Unlatch is not running", "Log out and in again to start it."),
@@ -28,6 +32,8 @@ class Window(Gtk.ApplicationWindow):
             getattr(box, f"set_margin_{side}")(28)
         self.state = self.text(box, "title-2")
         self.detail = self.text(box, "dim-label")
+        self.mismatch = self.text(box, "warning")
+        self.mismatch.set_visible(False)
 
         self.linking = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.picture = Gtk.Picture(can_shrink=False, halign=Gtk.Align.CENTER, margin_top=12)
@@ -43,6 +49,16 @@ class Window(Gtk.ApplicationWindow):
         self.button(self.linked, "Link a phone again…", self.start_linking)
         self.button(self.linked, "Remove this phone…", self.ask_to_remove)
         box.append(self.linked)
+
+        self.version = unlatch.version()  # Of this window. The one installed may become newer.
+        self.restart = False
+        box.append(Gtk.Separator(margin_top=12))
+        about = self.text(box, "dim-label")
+        about.set_text(f"Version {self.version}" if self.version else "Development build. It does not update itself.")
+        self.check = self.button(box, "Check for updates", self.check_for_update)
+        self.check.set_visible(self.version is not None)
+        self.update_result = self.text(box, "dim-label")
+        self.update_result.set_visible(False)
         self.set_child(box)
 
         self.service = Gio.DBusProxy.new_for_bus_sync(
@@ -82,6 +98,44 @@ class Window(Gtk.ApplicationWindow):
             title, detail = "Link your phone", "First pair it in this computer's Bluetooth settings."
         self.state.set_text(title)
         self.detail.set_text(detail)
+        self.show_mismatch()
+
+    def show_mismatch(self):
+        """A new first number means that the two apps no longer understand each other."""
+        said = self.service.get_cached_property("Phone") if self.service.get_name_owner() else None
+        phone, mine = core.parse_version(said.unpack() if said else ""), core.parse_version(unlatch.version() or "")
+        wrong = phone is not None and mine is not None and not core.works_with(mine, phone)
+        if wrong:
+            self.mismatch.set_text("Phone app needs an update" if phone < mine else "This computer needs an update")
+        self.mismatch.set_visible(wrong)
+
+    def check_for_update(self, _button):
+        self.check.set_sensitive(False)
+        self.say("Checking for updates…")
+        threading.Thread(target=self.update).start()
+
+    def update(self):
+        """On a thread of its own, so the window does not freeze. GTK is only touched through say()."""
+        try:
+            outcome = updater.update(
+                unlatch.version(), unlatch.UPDATE_LOCK, found=lambda new: GLib.idle_add(self.say, f"Updating to {new}…")
+            )
+            if outcome == updater.INSTALLED:
+                updater.restart()
+            words = {
+                updater.UP_TO_DATE: "Unlatch is up to date.",
+                updater.INSTALLED: "Updated.",
+                updater.BUSY: "Unlatch is already looking for an update.",
+            }[outcome]
+        except updater.Problem as problem:
+            words = f"Could not update: {problem}"
+        GLib.idle_add(self.say, words, True)
+
+    def say(self, words, done=False):
+        self.update_result.set_text(words)
+        self.update_result.set_visible(True)
+        if done:
+            self.check.set_sensitive(True)
 
     def show_all(self):
         self.linking.set_visible(self.code is not None)
@@ -115,6 +169,10 @@ class Window(Gtk.ApplicationWindow):
                 self.stop_linking()
             else:
                 self.start_linking()  # Too old, so here is a new one.
+        installed = unlatch.version()
+        if self.code is None and installed is not None and installed != self.version:
+            self.restart = True  # An update was installed, so open again as the new one.
+            self.get_application().quit()
         return GLib.SOURCE_CONTINUE
 
     def ask_to_remove(self, _button):
@@ -146,5 +204,16 @@ def show():
     Gtk.Window.set_default_icon_name(unlatch.APP_ID)
     application = Gtk.Application(application_id=unlatch.APP_ID)
     # Opening it a second time brings the first window to the front.
-    application.connect("activate", lambda app: (app.get_active_window() or Window(app)).present())
+    windows = []
+
+    def activate(app):
+        window = app.get_active_window()
+        if window is None:
+            window = Window(app)
+            windows.append(window)
+        window.present()
+
+    application.connect("activate", activate)
     application.run(None)
+    if any(window.restart for window in windows):
+        os.execv(unlatch.__file__, [unlatch.__file__])

@@ -50,9 +50,9 @@ Download the file for your computer and the one for your phone from the [latest 
 
 ## Updates
 
-The Mac and phone apps look for new releases by themselves: the Mac every 6 hours, the phone at most every 12 hours. If one app is newer than the other, the older one looks right away.
+All three look for new releases by themselves: the Mac and Linux every 6 hours, the phone at most every 12 hours. If the phone app and the computer's differ, the older one looks right away.
 
-On Linux, download the new file and run `./install.sh` again.
+The Mac and Linux install an update by themselves, never while locked. Their menu and window show the version, and have **Check for updates**. Linux 2.0.0 cannot do this yet: download the next release and run `./install.sh` once.
 
 On the phone, an update that is ready appears on the home screen. Tap **Install**, and allow it the first time. After that, updates install by themselves where Android lets them.
 

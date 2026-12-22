@@ -15,7 +15,7 @@ Start with the card at the top of the phone app, and **Settings > Activity** for
 | Bluetooth not allowed | Tap the card and allow it. Android calls it Nearby devices |
 | Almost ready | Setup is not finished. Tap the card to go on |
 | Update needed | The app on the computer is too new for this phone app. Tap **Update now** |
-| Update your computer | The phone app is too new for it. In the Mac's menu choose **Check for Updates…**. On Linux, download the new file and run `./install.sh` again |
+| Update your computer | The phone app is too new for it. In the Mac's menu choose **Check for Updates…**. On Linux, open Unlatch and click **Check for updates**. Without that button, download the new file and run `./install.sh` again |
 | Off | Tap the card, or turn on **Use Unlatch** in **Settings**. If it goes off again, allow Bluetooth for Unlatch in the phone's settings |
 
 ## Messages after a failed unlock
@@ -57,3 +57,4 @@ Shown at the top of the phone app until the next try, and as a notification.
 - **I want to remove the phone app.** Turn off **Use Unlatch** in its **Settings** first. Otherwise Bluetooth can get stuck.
 - **The phone app says "Update not installed".** Tap **Try again**. If it repeats, look at the reason in **Settings > Activity**.
 - **The Mac app cannot update.** Move it to your Applications folder and open it from there.
+- **The Linux app does not update.** Its window says why after **Check for updates**, and so does `journalctl --user -u unlatch`. A development build never updates itself.
