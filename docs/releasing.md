@@ -15,12 +15,13 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The push runs `scripts/release.sh` on this Mac. It builds, tests and signs both apps from exactly that tag. If anything fails, the tag is not pushed. Otherwise the release appears on GitHub shortly after, with:
+The push runs `scripts/release.sh` on this Mac. It builds and tests everything from exactly that tag, and signs the phone and Mac apps. If anything fails, the tag is not pushed. Otherwise the release appears on GitHub shortly after, with:
 
 | File | Used by |
 |---|---|
 | `Unlatch.apk` | Phone |
 | `Unlatch-mac.zip` | Mac |
+| `Unlatch-linux.tar.gz` | Linux. Installed and updated by hand |
 | `version.txt` | Both, to see whether there is something new |
 
 Logs are in `build/release/<tag>/`.

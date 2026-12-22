@@ -1,6 +1,6 @@
 # Architecture
 
-Two apps that talk over Bluetooth. No server, no account.
+An app on the phone and one on the computer, talking over Bluetooth. No server, no account.
 
 ```
  Phone (android/)                                     Mac (mac/)
@@ -15,6 +15,8 @@ Two apps that talk over Bluetooth. No server, no account.
 
 The phone makes every decision. The Mac app reports whether the Mac is locked and turns the screen on. It never sees the password.
 
+Linux needs no keyboard: `linux/` takes the place of the Mac app, and unlocks by itself when the phone sends a signed `UNLOCK`.
+
 ## One unlock
 
 1. The user taps Unlatch (notification, Quick Settings tile or app). `PromptActivity` asks for a fingerprint.
@@ -23,6 +25,8 @@ The phone makes every decision. The Mac app reports whether the Mac is locked an
 4. `HelperAuth` checks the signature. `UnlockPolicy` checks that the answer belongs to this question, says "locked", and came within 4 seconds.
 5. `PasswordVault` opens the password, and `HidKeyboard` clears the field, types it and presses Enter.
 6. The Mac app reports `STATE UNLOCKED`. If that does not come within 10 seconds, the phone shows why.
+
+On Linux, the computer also sends a challenge in step 3. In step 5 the phone signs it with a key that the fingerprint opened, and the computer checks that and unlocks. `Settings.platform` says which kind of computer was chosen.
 
 The messages are described in [protocol.md](protocol.md).
 
@@ -64,6 +68,21 @@ Notifications in `unlock` and `update` also open `MainActivity`. That is the onl
 
 Everything runs on the main thread, except unpacking and checking an update.
 
+## Linux helper
+
+`linux/`
+
+| File | Holds |
+|---|---|
+| `unlatch_core.py` | Messages, signatures, the rules for unlocking, the QR code. No D-Bus or Bluetooth, so all of it is tested |
+| `unlatch.py` | Bluetooth through BlueZ, the lock state through logind, and its state for the window |
+| `unlatch_window.py` | The window: link code, state, a new code. A process of its own, which the service does not need |
+| `unlatch.service` | Starts it with the desktop, as the user |
+| `com.defusername.unlatch.desktop` | The entry among the apps |
+| `install.sh` | Installs into `~/.local`, or removes |
+
+It uses the system's own Python its GObject package and GTK 4, and nothing else.
+
 ## Decisions worth knowing
 
 - **The phone calls the Mac.** macOS 27 does not refresh its list of the phone's services while connected, so the Mac cannot find the app.
@@ -71,4 +90,5 @@ Everything runs on the main thread, except unpacking and checking an update.
 - **The phone disconnects before unregistering its keyboard.** Doing both at once leaves Bluetooth stuck on the test phone.
 - **The Mac shows the link code in a window, not an alert.** An alert opened at launch holds back the main queue, so the Mac could not answer the phone while the code is on screen.
 - **The link code is in a file, not the keychain.** macOS ties a keychain item to one exact build of an app without an Apple team, so every update would break the link.
-- **Unlocking the phone never unlocks the Mac.** Each unlock needs its own tap and fingerprint.
+- **Linux is not typed to.** Its lock screens open when logind says so, and the owner of a session may ask for that. So no password has to be on the phone, and any keyboard layout works.
+- **Unlocking the phone never unlocks the computer.** Each unlock needs its own tap and fingerprint.
