@@ -14,6 +14,7 @@ The password is never logged, backed up or sent to the Mac app. On the phone, th
 ## What it protects against
 
 - **Another device pretending to be your Mac.** The phone types only to the one paired computer you chose, and only after an answer signed with the link code.
+- **A wrong link code.** The phone saves a new code only after the Mac has proved that it has the same one, unless you choose to save it unchecked.
 - **Recorded messages played again.** Every question is new and is answered once.
 - **Typing the password into an open app.** The phone types only after the Mac has just said it is locked.
 - **A fake update.** Android accepts only an app signed with the same key. The Mac app checks the same thing before replacing itself. Neither installs an older version.

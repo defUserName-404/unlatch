@@ -25,7 +25,7 @@ The phone types only when all of these are true:
 - You tapped Unlatch and touched the sensor for this one unlock. Unlocking the phone does not count.
 - The Mac then answers a signed challenge saying that it is locked.
 
-Tap Unlatch in its notification, in the app, or in Quick Settings: edit the tiles and add **Unlock Mac**.
+Tap Unlatch in its notification, in the app, or in Quick Settings. The app offers to add the tile; before Android 13, edit your tiles and add **Unlock Mac**.
 
 ## Security
 
@@ -41,7 +41,7 @@ After a restart, FileVault needs the password typed by hand. [More about securit
 Download both files from the [latest release](https://github.com/defUserName-404/unlatch/releases/latest).
 
 - **Mac** (macOS 14 or later, Apple silicon): unzip `Unlatch-mac.zip`, move Unlatch to your Applications folder and open it. Apple has not checked this app, so macOS blocks it the first time: go to System Settings > Privacy & Security and choose **Open Anyway**. Then turn on **Open at Login** in its menu.
-- **Phone** (Android 11 or later): open `Unlatch.apk` and allow your browser to install apps. Then open Unlatch and follow its four steps.
+- **Phone** (Android 11 or later): open `Unlatch.apk` and allow your browser to install apps. Then open Unlatch and follow its five steps. It checks the link code with your Mac, and ends with a first try.
 
 ## Updates
 

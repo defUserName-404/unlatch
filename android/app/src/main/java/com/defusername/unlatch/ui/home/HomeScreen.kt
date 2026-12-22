@@ -45,6 +45,7 @@ import com.defusername.unlatch.ui.components.Line
 import com.defusername.unlatch.ui.components.LinkLine
 import com.defusername.unlatch.ui.components.Page
 import com.defusername.unlatch.ui.components.Rule
+import com.defusername.unlatch.ui.components.SmallButton
 import com.defusername.unlatch.ui.components.SwitchLine
 import com.defusername.unlatch.ui.settings.SettingsActions
 import com.defusername.unlatch.ui.settings.UpdateLine
@@ -52,29 +53,41 @@ import kotlinx.coroutines.delay
 
 /** Everything the home screen needs to know about setup. */
 data class Setup(
+    val macApp: Boolean = false,
     val bluetoothAllowed: Boolean = false,
     val computer: String? = null,
     val linked: Boolean = false,
     val passwordSaved: Boolean = false,
     val enabled: Boolean = true,
+    /** Setup is done, but no unlock has worked yet. */
+    val firstTry: Boolean = false,
+    /** Offer the Quick Settings tile on the home screen. */
+    val offerTile: Boolean = false,
 ) {
-    private val steps get() = listOf(bluetoothAllowed, computer != null, linked, passwordSaved)
+    private val steps get() = listOf(macApp, bluetoothAllowed, computer != null, linked, passwordSaved)
     val done get() = steps.count { it }
     val complete get() = done == STEPS
+
+    /** How much of the mark is lit, out of 3. */
+    val ridges get() = done * 3f / STEPS
 
     /** The first step still to do, from 1. An earlier step can become undone again, for example in Android's settings. */
     val next get() = steps.indexOf(false) + 1
 
     /** The next step, and finished ones to correct them. Nothing works without Bluetooth, which is only allowed once. */
-    fun canOpen(step: Int) = step == next || (step > 1 && bluetoothAllowed && steps[step - 1])
+    fun canOpen(step: Int) = step == next || (steps[step - 1] && (step < BLUETOOTH || (step > BLUETOOTH && bluetoothAllowed)))
 
-    companion object { const val STEPS = 4 }
+    companion object {
+        const val STEPS = 5
+        private const val BLUETOOTH = 2
+    }
 }
 
 /** The two apps' versions, and what the updater is doing. */
 data class Versions(val phone: String, val mac: String?, val update: UpdateState, val mayUpdate: Boolean)
 
 interface HomeActions : SettingsActions {
+    fun getMacApp()
     fun allowBluetooth()
     fun installUpdate()
     fun openSettings()
@@ -94,6 +107,12 @@ fun HomeScreen(setup: Setup, status: Status, problem: Problem?, versions: Versio
         if (problem != null && status == Status.LOCKED) ProblemPanel(problem, actions) else StatePanel(status, versions, actions)
         // In the panel above when nothing works without it.
         if (status != Status.PHONE_TOO_OLD) UpdateCard(versions, actions::installUpdate)
+        when {
+            setup.firstTry -> if (status == Status.READY) {
+                Card("Try it now", "Lock your Mac with Control + Command + Q. Then unlock it here.")
+            }
+            setup.offerTile -> Card("Unlock from any app", "Add Unlatch to Quick Settings") { SmallButton("Add tile", actions::addTile) }
+        }
         Spacer(Modifier.height(16.dp))
         Group { SwitchLine("Use Unlatch", setup.enabled, actions::setEnabled) }
         Text(
@@ -104,18 +123,20 @@ fun HomeScreen(setup: Setup, status: Status, problem: Problem?, versions: Versio
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     } else {
-        if (problem != null && problem.fix == Problem.Fix.PASSWORD) Panel(problem.title, problem.detail, setup.done)
-        else Panel("Set up Unlatch", "${setup.done} of ${Setup.STEPS} done. Your password never leaves this phone except to be typed on your Mac.", setup.done)
+        if (problem != null && problem.fix == Problem.Fix.PASSWORD) Panel(problem.title, problem.detail, setup.ridges)
+        else Panel("Set up Unlatch", "${setup.done} of ${Setup.STEPS} done. Your password never leaves this phone except to be typed on your Mac.", setup.ridges)
         UpdateCard(versions, actions::installUpdate)
         Spacer(Modifier.height(16.dp))
         Group {
-            Step(1, setup, "Allow Bluetooth", "So this phone can act as a keyboard", setup.bluetoothAllowed, actions::allowBluetooth)
+            Step(1, setup, "Get the Mac app", "It says when your Mac is locked", setup.macApp, actions::getMacApp)
             Rule()
-            Step(2, setup, "Choose your Mac", setup.computer ?: "The only computer it will type to", setup.computer != null, actions::chooseComputer)
+            Step(2, setup, "Allow Bluetooth", "So this phone can act as a keyboard", setup.bluetoothAllowed, actions::allowBluetooth)
             Rule()
-            Step(3, setup, "Link your Mac", "Scan or type the code it shows", setup.linked, actions::enterCode)
+            Step(3, setup, "Choose your Mac", setup.computer ?: "The only computer it will type to", setup.computer != null, actions::chooseComputer)
             Rule()
-            Step(4, setup, "Save your Mac password", "Locked behind your fingerprint", setup.passwordSaved, actions::savePassword)
+            Step(4, setup, "Link your Mac", "Scan or type the code it shows", setup.linked, actions::enterCode)
+            Rule()
+            Step(5, setup, "Save your Mac password", "Locked behind your fingerprint", setup.passwordSaved, actions::savePassword)
         }
         Spacer(Modifier.height(16.dp))
         Group {
@@ -128,16 +149,16 @@ fun HomeScreen(setup: Setup, status: Status, problem: Problem?, versions: Versio
 
 @Composable
 private fun StatePanel(status: Status, versions: Versions, actions: HomeActions) = when (status) {
-    Status.LOCKED -> Panel(status.title, status.detail, 3) { PanelButton("Unlock my Mac", onClick = actions::unlockMac) }
-    Status.UNLOCKING -> Panel(status.title, status.detail, 2)
-    Status.READY -> Panel(status.title, status.detail, 3)
-    Status.OFF -> Panel(status.title, status.detail, 0)
-    Status.BLUETOOTH_OFF -> Panel(status.title, status.detail, 1) { PanelButton("Turn on Bluetooth", onClick = actions::turnBluetoothOn) }
-    Status.BLUETOOTH_STUCK -> Panel(status.title, status.detail, 1) {
+    Status.LOCKED -> Panel(status.title, status.detail, 3f) { PanelButton("Unlock my Mac", onClick = actions::unlockMac) }
+    Status.UNLOCKING -> Panel(status.title, status.detail, 2f)
+    Status.READY -> Panel(status.title, status.detail, 3f)
+    Status.OFF -> Panel(status.title, status.detail, 0f)
+    Status.BLUETOOTH_OFF -> Panel(status.title, status.detail, 1f) { PanelButton("Turn on Bluetooth", onClick = actions::turnBluetoothOn) }
+    Status.BLUETOOTH_STUCK -> Panel(status.title, status.detail, 1f) {
         PanelButton("Open Bluetooth settings", onClick = actions::openBluetoothSettings)
     }
-    Status.MAC_AWAY, Status.HELPER_AWAY -> Panel(status.title, status.detail, 1) { ConnectButton(actions::connectAgain) }
-    Status.PHONE_TOO_OLD -> Panel(status.title, phoneTooOld(versions), 1) {
+    Status.MAC_AWAY, Status.HELPER_AWAY -> Panel(status.title, status.detail, 1f) { ConnectButton(actions::connectAgain) }
+    Status.PHONE_TOO_OLD -> Panel(status.title, phoneTooOld(versions), 1f) {
         PanelButton(
             when (versions.update.step) {
                 Step.CHECKING -> "Checking…"
@@ -152,9 +173,9 @@ private fun StatePanel(status: Status, versions: Versions, actions: HomeActions)
     Status.MAC_TOO_OLD -> Panel(
         status.title,
         "It has version ${versions.mac} and this phone has ${versions.phone}. On your Mac, click Unlatch in the menu bar, then Check for Updates.",
-        1,
+        1f,
     )
-    Status.UPDATING, Status.NOT_LINKED, Status.NO_PASSWORD -> Panel(status.title, status.detail, 1)
+    Status.UPDATING, Status.NOT_LINKED, Status.NO_PASSWORD -> Panel(status.title, status.detail, 1f)
 }
 
 private fun phoneTooOld(versions: Versions) = when (versions.update.step) {
@@ -165,7 +186,7 @@ private fun phoneTooOld(versions: Versions) = when (versions.update.step) {
 }
 
 @Composable
-private fun ProblemPanel(problem: Problem, actions: HomeActions) = Panel(problem.title, problem.detail, 1) {
+private fun ProblemPanel(problem: Problem, actions: HomeActions) = Panel(problem.title, problem.detail, 1f) {
     when (problem.fix) {
         Problem.Fix.TRY_AGAIN -> PanelButton("Try again", onClick = actions::unlockMac)
         Problem.Fix.LINK -> PanelButton("Link your Mac", onClick = actions::enterCode)
@@ -195,32 +216,32 @@ private fun UpdateCard(versions: Versions, onInstall: () -> Unit) {
     val update = versions.update
     if (update.step != Step.READY && update.step != Step.INSTALLING && update.step != Step.INSTALL_FAILED) return
     val name = update.version?.let { "Version $it" } ?: "An update"
+    Card(
+        when (update.step) {
+            Step.INSTALLING -> "Installing…"
+            Step.INSTALL_FAILED -> "Update not installed"
+            else -> "$name is ready"
+        },
+        when {
+            update.step == Step.INSTALLING -> "Unlatch closes for a moment"
+            update.step == Step.INSTALL_FAILED -> "$name is still waiting"
+            !versions.mayUpdate -> "Android first asks you to allow it"
+            else -> "Takes a few seconds"
+        },
+    ) { if (!update.busy) SmallButton(if (update.step == Step.READY) "Install" else "Try again", onInstall) }
+}
+
+/** Something to know or do, below the panel. */
+@Composable
+private fun Card(title: String, detail: String, end: @Composable () -> Unit = {}) {
     Spacer(Modifier.height(16.dp))
-    Group {
-        Line(
-            when (update.step) {
-                Step.INSTALLING -> "Installing…"
-                Step.INSTALL_FAILED -> "Update not installed"
-                else -> "$name is ready"
-            },
-            when {
-                update.step == Step.INSTALLING -> "Unlatch closes for a moment"
-                update.step == Step.INSTALL_FAILED -> "$name is still waiting"
-                !versions.mayUpdate -> "Android first asks you to allow it"
-                else -> "Takes a few seconds"
-            },
-        ) {
-            if (!update.busy) {
-                Button(onInstall, shape = RoundedCornerShape(14.dp)) { Text(if (update.step == Step.READY) "Install" else "Try again") }
-            }
-        }
-    }
+    Group { Line(title, detail, end = end) }
 }
 
 /** The one dark surface on the screen, in both themes: the state at a glance. */
 @Composable
-private fun Panel(title: String, detail: String, lit: Int, action: @Composable () -> Unit = {}) {
-    val ridges by animateFloatAsState(lit.toFloat(), tween(700), label = "ridges")
+private fun Panel(title: String, detail: String, lit: Float, action: @Composable () -> Unit = {}) {
+    val ridges by animateFloatAsState(lit, tween(700), label = "ridges")
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = PanelColor, contentColor = Color.White) {
         Column(Modifier.padding(24.dp)) {
             LatchMark(ridges, on = Brass, off = Color.White.copy(alpha = 0.16f), keyhole = Color.White, modifier = Modifier.size(112.dp))

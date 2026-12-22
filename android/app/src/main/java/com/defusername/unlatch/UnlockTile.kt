@@ -4,12 +4,17 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
 import com.defusername.unlatch.unlock.PromptActivity
 
 /** "Unlock Mac" in Quick Settings: swipe down in any app, tap, touch the sensor. */
 class UnlockTile : TileService() {
+    override fun onTileAdded() { Settings(this).tileAdded = true }
+    override fun onTileRemoved() { Settings(this).tileAdded = false }
+
     override fun onStartListening() {
+        Settings(this).run { if (!tileAdded) tileAdded = true } // Added before this was kept.
         val status = Status.current.value
         qsTile?.apply {
             state = if (status == Status.LOCKED) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE

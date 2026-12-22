@@ -19,6 +19,25 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("updatesNeedTap", false)
         set(value) = prefs.edit().putBoolean("updatesNeedTap", value).apply()
 
+    /** The user said that the Mac app is installed. Being linked also proves it. */
+    var macAppReady: Boolean
+        get() = prefs.getBoolean("macAppReady", false)
+        set(value) = prefs.edit().putBoolean("macAppReady", value).apply()
+
+    /** True from the end of setup until the first unlock works. */
+    var firstTry: Boolean
+        get() = prefs.getBoolean("firstTry", false)
+        set(value) = prefs.edit().putBoolean("firstTry", value).apply()
+
+    var tileAdded: Boolean
+        get() = prefs.getBoolean("tileAdded", false)
+        set(value) = prefs.edit().putBoolean("tileAdded", value).apply()
+
+    /** The home screen offers the tile only once. */
+    var tileOffered: Boolean
+        get() = prefs.getBoolean("tileOffered", false)
+        set(value) = prefs.edit().putBoolean("tileOffered", value).apply()
+
     var updateCheckedAt: Long
         get() = prefs.getLong("updateCheckedAt", 0)
         set(value) = prefs.edit().putLong("updateCheckedAt", value).apply()

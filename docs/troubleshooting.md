@@ -30,6 +30,13 @@ Shown at the top of the phone app until the next try, and as a notification.
 | No Mac password saved | Save it in the app |
 | Save your Mac password again | A fingerprint was added to the phone, which destroys the saved password on purpose |
 
+## Messages when linking
+
+| Message | What to do |
+|---|---|
+| Your Mac has a different code | Compare it with **Show Link Code…** in the Mac's menu |
+| Your Mac did not answer | Open Unlatch on the Mac and keep it near. With version 1.2.0 or older on the Mac, also close the window with the code. You can use the code without checking it: a wrong one shows up at the first unlock |
+
 ## Other questions
 
 - **It does not work after a restart of the Mac.** FileVault needs the password typed by hand once.

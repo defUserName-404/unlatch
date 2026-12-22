@@ -32,7 +32,7 @@ The messages are described in [protocol.md](protocol.md).
 
 | Package | Holds | May use |
 |---|---|---|
-| `core/` | Settings, event log, current status, the last failure, what the updater is doing | nothing else here |
+| `core/` | Settings, event log, current status, the last failure, the link code check, what the updater is doing | nothing else here |
 | `protocol/` | Messages, link code, version numbers. Plain Kotlin, the twin of `UnlatchCore` on the Mac | nothing else here |
 | `bluetooth/` | The keyboard and the text channel | `core` |
 | `security/` | Fingerprint prompt, password storage, signature check, the rules for typing | `core`, `protocol` |
@@ -69,5 +69,6 @@ Everything runs on the main thread, except unpacking and checking an update.
 - **The phone calls the Mac.** macOS 27 does not refresh its list of the phone's services while connected, so the Mac cannot find the app.
 - **The Mac app offers a new channel each time it starts.** macOS holds on to calls that came while the app was not running, and then blocks that channel.
 - **The phone disconnects before unregistering its keyboard.** Doing both at once leaves Bluetooth stuck on the test phone.
+- **The Mac shows the link code in a window, not an alert.** An alert opened at launch holds back the main queue, so the Mac could not answer the phone while the code is on screen.
 - **The link code is in a file, not the keychain.** macOS ties a keychain item to one exact build of an app without an Apple team, so every update would break the link.
 - **Unlocking the phone never unlocks the Mac.** Each unlock needs its own tap and fingerprint.
