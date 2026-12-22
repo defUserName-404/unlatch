@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothSocket
 import android.os.Handler
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.EventType
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Semaphore
@@ -84,7 +85,7 @@ class MacChannel(
                 it.connect()
                 answered = true
                 open = true
-                handler.post { EventLog.add("Unlatch on the computer connected"); onChange() }
+                handler.post { EventLog.add(EventType.CONNECTION, "Unlatch on the computer connected"); onChange() }
                 it.inputStream.bufferedReader().forEachLine { line -> handler.post { onLine(line) } }
             }
         } catch (_: IOException) {
@@ -92,7 +93,7 @@ class MacChannel(
         } finally {
             socket = null
             open = false
-            if (answered) handler.post { EventLog.add("Unlatch on the computer disconnected"); onChange() }
+            if (answered) handler.post { EventLog.add(EventType.CONNECTION, "Unlatch on the computer disconnected"); onChange() }
         }
         return answered
     }

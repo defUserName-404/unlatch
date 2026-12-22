@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the status at the top of the phone app, and **Settings > Activity** for what happened recently.
+Start with the status at the top of the phone app, and **Settings > Activity** for what happened recently. Tap **Problems** there to see only what went wrong.
 
 ## What the phone says
 

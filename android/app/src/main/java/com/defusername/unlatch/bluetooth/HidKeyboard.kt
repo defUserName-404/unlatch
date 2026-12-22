@@ -10,6 +10,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.SystemClock
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.EventType
 
 /** Makes the phone a Bluetooth keyboard for one computer. Everything runs on [handler]. */
 @SuppressLint("MissingPermission") // UnlockService starts this only after permission is granted.
@@ -83,11 +84,11 @@ class HidKeyboard(
                     capsLockOn = false
                     retryMs = RECONNECT_MIN_MS
                     handler.removeCallbacks(reconnect)
-                    EventLog.add("Connected to ${device.name}")
+                    EventLog.add(EventType.CONNECTION, "Connected to ${device.name}")
                     onChange()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    if (connected != null) EventLog.add("Disconnected from ${device.name}")
+                    if (connected != null) EventLog.add(EventType.CONNECTION, "Disconnected from ${device.name}")
                     connected = null
                     onChange()
                     scheduleReconnect()
@@ -109,7 +110,7 @@ class HidKeyboard(
 
     fun start() {
         if (!adapter.getProfileProxy(context, profileListener, BluetoothProfile.HID_DEVICE)) {
-            EventLog.add("This phone does not offer keyboard mode")
+            EventLog.add(EventType.PROBLEM, "This phone does not offer keyboard mode")
         }
     }
 
@@ -185,7 +186,7 @@ class HidKeyboard(
         if (!registered || connected != null) return
         val device = adapter.bondedDevices.firstOrNull { it.address == address }
         if (device == null) {
-            EventLog.add("The chosen computer is no longer paired")
+            EventLog.add(EventType.PROBLEM, "The chosen computer is no longer paired")
             return
         }
         proxy.connect(device)

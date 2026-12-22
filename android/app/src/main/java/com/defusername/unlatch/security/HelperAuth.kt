@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.KeyProtection
 import android.security.keystore.UserNotAuthenticatedException
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.EventType
 import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.protocol.LinkCode
 import com.defusername.unlatch.protocol.LinkKeys
@@ -82,13 +83,13 @@ class HelperAuth {
     private fun entry(key: ByteArray) = KeyStore.SecretKeyEntry(SecretKeySpec(key, LinkCode.HMAC))
 
     private fun notStored(e: Exception): Boolean {
-        EventLog.add("Could not save the link code: ${e.javaClass.simpleName}")
+        EventLog.add(EventType.PROBLEM, "Could not save the link code: ${e.javaClass.simpleName}")
         unlink()
         return false
     }
 
     private fun failed(e: Exception): Result {
-        EventLog.add("Could not use the link code: ${e.javaClass.simpleName}")
+        EventLog.add(EventType.PROBLEM, "Could not use the link code: ${e.javaClass.simpleName}")
         return Result.Closed
     }
 

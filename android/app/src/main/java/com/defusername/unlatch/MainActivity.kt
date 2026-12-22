@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import com.defusername.unlatch.bluetooth.BLUETOOTH_PERMISSIONS
 import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.EventType
 import com.defusername.unlatch.core.LinkTest
 import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.Problem
@@ -305,7 +306,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             val bytes = ByteArray(password.size) { password[it].code.toByte() }
             password.fill('\u0000')
             val saved = ok && runCatching { vault.save(bytes) }
-                .onFailure { EventLog.add("Could not save the password: ${it.javaClass.simpleName}") }.isSuccess
+                .onFailure { EventLog.add(EventType.PROBLEM, "Could not save the password: ${it.javaClass.simpleName}") }.isSuccess
             bytes.fill(0)
             toast(if (saved) "Password saved" else "Not saved. Try again.")
             if (saved) {

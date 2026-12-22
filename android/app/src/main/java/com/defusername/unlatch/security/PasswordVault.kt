@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.UserNotAuthenticatedException
 import android.util.Base64
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.EventType
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -74,7 +75,7 @@ class PasswordVault(context: Context) {
     }
 
     private fun failed(e: Exception): Result {
-        EventLog.add("Could not open the saved password: ${e.javaClass.simpleName}")
+        EventLog.add(EventType.PROBLEM, "Could not open the saved password: ${e.javaClass.simpleName}")
         return Result.Closed
     }
 

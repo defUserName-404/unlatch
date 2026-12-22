@@ -22,6 +22,7 @@ import com.defusername.unlatch.bluetooth.HidKeyboard
 import com.defusername.unlatch.bluetooth.MacChannel
 import com.defusername.unlatch.bluetooth.bluetoothAllowed
 import com.defusername.unlatch.core.EventLog
+import com.defusername.unlatch.core.EventType
 import com.defusername.unlatch.core.LinkTest
 import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.Problem
@@ -115,13 +116,13 @@ class UnlockService : Service(), Updater.Host {
         registerReceiver(phoneUnlocked, IntentFilter(Intent.ACTION_USER_PRESENT))
         registerReceiver(bluetoothChanged, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         if (!bluetoothAllowed()) { // Taken away in the phone's settings. Opening the app asks for it again.
-            EventLog.add("Bluetooth is not allowed")
+            EventLog.add(EventType.PROBLEM, "Bluetooth is not allowed")
             stopSelf()
             return
         }
         Updater.host = this
         handler.post { startLinks() }
-        EventLog.add("Started")
+        EventLog.add(EventType.APP, "Started")
     }
 
     private val usesKeyboard get() = platform == Platform.MAC
@@ -225,7 +226,7 @@ class UnlockService : Service(), Updater.Host {
         handler.post {
             endLinkCheck(LinkTest.NO_ANSWER)
             keyboard.stop {
-                EventLog.add("Stopped")
+                EventLog.add(EventType.APP, "Stopped")
                 thread.quitSafely()
             }
         }
@@ -240,7 +241,7 @@ class UnlockService : Service(), Updater.Host {
             is MacMessage.Reply -> onReply(message)
             is MacMessage.AppVersion -> onMacVersion(message.version)
             is MacMessage.Challenge -> challenge = message
-            null -> EventLog.add("Ignored an unknown message from the computer")
+            null -> EventLog.add(EventType.PROBLEM, "Ignored an unknown message from the computer")
         }
     }
 
@@ -262,7 +263,10 @@ class UnlockService : Service(), Updater.Host {
         handler.removeCallbacks(linkNotAnswered)
         linkCheck.stop()
         // Not if the user has left the screen in the meantime.
-        if (LinkTest.current.compareAndSet(LinkTest.CHECKING, result)) EventLog.add("Link code: ${result.name.lowercase().replace('_', ' ')}")
+        if (LinkTest.current.compareAndSet(LinkTest.CHECKING, result)) {
+            val type = if (result == LinkTest.RIGHT) EventType.APP else EventType.PROBLEM
+            EventLog.add(type, "Link code: ${result.name.lowercase().replace('_', ' ')}")
+        }
     }
 
     private fun onProof(reply: MacMessage.Reply) {
@@ -279,7 +283,7 @@ class UnlockService : Service(), Updater.Host {
         }
         if (!policy.isAnswer(reply)) return
         if (!auth.isGenuine(reply)) {
-            EventLog.add("Refused a reply without the right link code")
+            EventLog.add(EventType.PROBLEM, "Refused a reply without the right link code")
             fail(Problem.LINK_CHANGED)
             return
         }
@@ -336,9 +340,11 @@ class UnlockService : Service(), Updater.Host {
         }
         // The status now says something more useful than the last failure does.
         if (status !in Status.KEEPS_PROBLEM) Problem.current.value = null
-        if (status == Status.current.value) return
+        val before = Status.current.value
+        if (status == before) return
         Status.current.value = status
-        EventLog.add(status.title)
+        val unlocked = status == Status.READY && (before == Status.LOCKED || before == Status.UNLOCKING)
+        if (unlocked) EventLog.add(EventType.UNLOCK, "Computer unlocked") else EventLog.add(status.type, status.title)
         notifications.notify(STATUS_ID, statusNotification())
     }
 
@@ -387,7 +393,7 @@ class UnlockService : Service(), Updater.Host {
         when (val result = auth.signUnlock(asked)) {
             is HelperAuth.Result.Signed -> {
                 typed = channel.send(MacMessage.unlock(asked.nonce, result.signature))
-                if (typed) EventLog.add("Told the computer to unlock") else fail(Problem.NO_ANSWER)
+                if (typed) EventLog.add(EventType.UNLOCK, "Told the computer to unlock") else fail(Problem.NO_ANSWER)
             }
             HelperAuth.Result.Closed -> fail(Problem.EXPIRED)
             HelperAuth.Result.Broken -> fail(Problem.LINK_LOST)
@@ -409,7 +415,8 @@ class UnlockService : Service(), Updater.Host {
                     result.password.fill(0)
                 }
                 typed = true
-                EventLog.add(if (sent) "Password typed" else "Typing failed partway, Enter not pressed")
+                if (sent) EventLog.add(EventType.UNLOCK, "Password typed")
+                else EventLog.add(EventType.PROBLEM, "Typing failed partway, Enter not pressed")
             }
             PasswordVault.Result.Closed -> fail(Problem.EXPIRED)
             PasswordVault.Result.Missing -> fail(Problem.NO_PASSWORD)
@@ -422,7 +429,7 @@ class UnlockService : Service(), Updater.Host {
         handler.removeCallbacks(checkResult)
         unlocking = false
         typed = false
-        EventLog.add(problem.title)
+        EventLog.add(EventType.PROBLEM, problem.title)
         notifyUser(problem)
         refreshStatus()
         val status = Status.current.value
