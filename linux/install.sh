@@ -25,6 +25,8 @@ if [ "${1:-}" = --remove ]; then
 fi
 [ $# -eq 0 ] || fail "unknown option $1"
 
+/usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null ||
+    fail "this needs Python 3.9 or later at /usr/bin/python3"
 /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "4.0"); from gi.repository import Gtk' 2>/dev/null ||
     fail "GTK 4 for Python is missing. Install python3-gi and gir1.2-gtk-4.0 (Debian, Ubuntu), python3-gobject and gtk4 (Fedora), or python-gobject and gtk4 (Arch)"
 systemctl cat bluetooth.service >/dev/null 2>&1 || fail "BlueZ is missing. Install the bluez package"
