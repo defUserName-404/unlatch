@@ -62,7 +62,7 @@ fun cardText(setup: Setup, state: ComputerState, versions: Versions, looking: Lo
                 status.title,
                 "It has version ${state.version} and this phone has ${versions.phone}. " +
                     if (mac) "On your Mac, click Unlatch in the menu bar, then Check for Updates."
-                    else "On your computer, download the new Unlatch-linux.tar.gz and run install.sh again.",
+                    else "On your computer, open Unlatch and click Check for updates.",
             )
         }
     }
