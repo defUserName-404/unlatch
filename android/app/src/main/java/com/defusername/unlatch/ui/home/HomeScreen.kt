@@ -256,13 +256,20 @@ private fun Card(title: String, detail: String, end: @Composable () -> Unit = {}
 private fun Panel(title: String, detail: String, lit: Float, action: @Composable () -> Unit = {}) {
     val ridges by animateFloatAsState(lit, tween(700), label = "ridges")
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = PanelColor, contentColor = Color.White) {
-        Column(Modifier.padding(24.dp)) {
-            LatchMark(ridges, on = Brass, off = Color.White.copy(alpha = 0.16f), keyhole = Color.White, modifier = Modifier.size(112.dp))
-            Column(Modifier.padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(title, style = MaterialTheme.typography.displaySmall)
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            LatchMark(
+                ridges, on = Brass, off = Color.White.copy(alpha = 0.16f), keyhole = Color.White,
+                modifier = Modifier.size(112.dp),
+            )
+            Column(
+                Modifier.padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(title, textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmall)
                 Text(
                     detail,
                     Modifier.padding(top = 6.dp),
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge,
                     color = Color.White.copy(alpha = 0.82f),
                 )
