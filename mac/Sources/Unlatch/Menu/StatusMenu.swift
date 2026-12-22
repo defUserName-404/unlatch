@@ -5,15 +5,19 @@ import ServiceManagement
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
     private let link: PhoneLink
+    private let flow: UnlockFlow
     private let updater: Updater
     private let code: String?
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let updateItem = NSMenuItem(title: "", action: #selector(checkForUpdates), keyEquivalent: "")
+    private let progress = ProgressWindow()
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
 
-    init(link: PhoneLink, updater: Updater, code: String?) {
+    init(link: PhoneLink, flow: UnlockFlow, updater: Updater, code: String?) {
         self.link = link
+        self.flow = flow
         self.updater = updater
         self.code = code
     }
@@ -29,7 +33,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(loginItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Version \(Updater.current?.description ?? "unknown")", action: nil, keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: ""))
+        menu.addItem(updateItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Unlatch", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
         menu.items.forEach { if $0.action != #selector(NSApplication.terminate) { $0.target = self } }
@@ -43,9 +47,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     func menuWillOpen(_: NSMenu) {
         statusLine.title = if code == nil { "No link code. Quit and reopen" }
             else if !PhoneLink.bluetoothIsOn { "Bluetooth is off" }
-            else if link.isOpen { "Phone connected" }
+            else if link.isOpen { mismatch ?? "Phone connected" }
             else { "Phone not connected" }
+        updateItem.title = updater.installing.map { "Updating to \($0)…" } ?? "Check for Updates…"
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    }
+
+    /// Which app is too old, if the two no longer work together.
+    private var mismatch: String? {
+        guard let mine = Updater.current, let phone = flow.phoneVersion, !mine.worksWith(phone) else { return nil }
+        return phone < mine ? "Phone app needs an update" : "This app needs an update"
     }
 
     private func showCodeOnFirstLaunch() {
@@ -64,17 +75,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             return
         }
         alert.messageText = "Link your phone"
-        alert.informativeText = "In Unlatch on your phone, choose Link to your Mac, then scan this or type the code below it. Anyone with this code could pretend to be your Mac, so keep it to yourself."
+        alert.informativeText = "In Unlatch on your phone, choose Link your Mac, then scan this or type the code below it. Anyone with this code could pretend to be your Mac, so keep it to yourself."
         alert.accessoryView = LinkCodeView(code: code)
         alert.runModal()
     }
 
     @objc private func checkForUpdates() {
         Task {
+            progress.show("Checking for updates…")
+            updater.onInstalling = { [progress] in progress.show("Updating to \($0). Unlatch will reopen by itself.") }
+            let outcome = await updater.check()
+            updater.onInstalling = { _ in }
+            progress.close()
             let alert = NSAlert()
-            switch await updater.check() {
+            switch outcome {
             case .installing, .waiting: return // The new version is about to open, or will be after an unlock.
             case .upToDate: alert.messageText = "Unlatch is up to date"
+            case .busy: alert.messageText = "Unlatch is already looking for an update"
             case .development: alert.messageText = "This is a development build. It does not update itself."
             case .failed(let why):
                 alert.messageText = "Could not update Unlatch"

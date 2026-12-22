@@ -13,6 +13,11 @@ public struct Version: Comparable, CustomStringConvertible, Sendable {
     }
 
     public var isDevelopment: Bool { parts == [0, 0, 0] }
+    /// Whether two apps with these versions can work together. A new first number means that the apps no
+    /// longer understand each other, so raise it only for that. Development builds work with everything.
+    public func worksWith(_ other: Version) -> Bool {
+        parts[0] == other.parts[0] || isDevelopment || other.isDevelopment
+    }
     public var description: String { parts.map(String.init).joined(separator: ".") }
     public static func < (a: Version, b: Version) -> Bool { a.parts.lexicographicallyPrecedes(b.parts) }
 }

@@ -8,7 +8,7 @@ import os
 @MainActor
 final class Updater {
     enum Outcome {
-        case upToDate, installing, development, failed(String)
+        case upToDate, installing, development, busy, failed(String)
         /// The Mac was locked during the download. Installs after the next unlock.
         case waiting
     }
@@ -23,6 +23,10 @@ final class Updater {
     private let log = Logger(subsystem: "com.defusername.unlatch.mac", category: "update")
     private var nextCheck = Date.distantPast
     private var busy = false
+    private var phoneVersionSeen: Version?
+    /// The version being downloaded and installed right now.
+    private(set) var installing: Version?
+    var onInstalling: (Version) -> Void = { _ in }
 
     static var current: Version? {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(Version.init)
@@ -34,14 +38,25 @@ final class Updater {
         Task { _ = await check() }
     }
 
+    /// The phone says which version it is. If that is newer, looks without waiting for the next regular
+    /// check. Once per version, so that a phone cannot keep this app busy.
+    func phoneHas(_ version: Version) {
+        guard let current = Self.current, !current.isDevelopment, version > current, version != phoneVersionSeen else { return }
+        phoneVersionSeen = version
+        nextCheck = .distantPast
+    }
+
     func check() async -> Outcome {
-        guard !busy else { return .failed("Already checking.") }
+        guard !busy else { return .busy }
         guard let current = Self.current, !current.isDevelopment else {
             nextCheck = .distantFuture
             return .development
         }
         busy = true
-        defer { busy = false }
+        defer {
+            busy = false
+            installing = nil
+        }
         nextCheck = Date(timeIntervalSinceNow: Self.everySeconds)
         var downloaded = false
         do {
@@ -49,6 +64,8 @@ final class Updater {
             else { throw Problem("GitHub sent something unexpected.") }
             guard newest > current else { return .upToDate }
             log.notice("Updating to \(newest.description, privacy: .public)")
+            installing = newest
+            onInstalling(newest)
             let zip = try await download("Unlatch-mac.zip")
             downloaded = true
             return try await install(zip: zip, version: newest)

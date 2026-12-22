@@ -16,6 +16,13 @@ public enum Wire {
         return String(parts[1])
     }
 
+    /// The version in a "VERSION 1.2.3" line, or nil for anything else. Phone apps up to 1.1.0 do not send it.
+    public static func phoneVersion(_ line: String) -> Version? {
+        let parts = line.split(separator: " ", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0] == "VERSION" else { return nil }
+        return Version(String(parts[1]))
+    }
+
     private static func word(_ locked: Bool) -> String { locked ? "LOCKED" : "UNLOCKED" }
 }
 
