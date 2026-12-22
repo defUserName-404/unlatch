@@ -1,6 +1,6 @@
 #!/bin/sh
 # install.sh            Installs or updates Unlatch for the current user. Needs no root.
-# install.sh --remove   Removes it, including the link code.
+# install.sh --remove   Removes it, including the linked phone.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 app=$HOME/.local/share/unlatch
@@ -17,7 +17,7 @@ command -v systemctl >/dev/null || fail "this needs a Linux with systemd"
 
 if [ "${1:-}" = --remove ]; then
     systemctl --user disable --now unlatch.service 2>/dev/null || true
-    rm -f "$units/unlatch.service" "$menu" "$icon" "$config/link-code"
+    rm -f "$units/unlatch.service" "$menu" "$icon" "$config/link-code" "$config/phone.json"
     rm -rf "$app"
     systemctl --user daemon-reload
     echo "Unlatch is removed."
@@ -36,7 +36,7 @@ picture=$here/icon.png
 
 mkdir -p "$app" "$units" "$(dirname "$icon")" "$(dirname "$menu")"
 rm -f "$app/VERSION" # Not in a development build.
-cp "$here/unlatch.py" "$here/unlatch_core.py" "$here/unlatch_window.py" "$app/"
+cp "$here/unlatch.py" "$here/unlatch_core.py" "$here/unlatch_p256.py" "$here/unlatch_window.py" "$app/"
 [ ! -f "$here/VERSION" ] || cp "$here/VERSION" "$app/"
 chmod 755 "$app/unlatch.py"
 cp "$picture" "$icon"
@@ -47,7 +47,7 @@ systemctl --user enable unlatch.service
 systemctl --user restart unlatch.service
 
 echo "Unlatch is running, and starts by itself when you log in."
-echo "Its window shows the link code. Open it from your apps, under Unlatch."
+echo "Its window links your phone. Open it from your apps, under Unlatch."
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     setsid "$app/unlatch.py" >/dev/null 2>&1 &
 fi
