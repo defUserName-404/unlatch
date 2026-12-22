@@ -83,9 +83,13 @@ class MacChannel(
         false
     }
 
-    /** Returns true if the helper answered, after that link has ended. */
+    /**
+     * Returns true if the helper said something, after that link has ended. Linux hangs up at once on a phone that is not
+     * linked, and should not be called every few seconds then.
+     */
     private fun callOnce(address: String): Boolean {
         var answered = false
+        var spoke = false
         try {
             // The "secure" kind: Android requires a paired device and an encrypted link.
             adapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(SERVICE).use {
@@ -94,7 +98,7 @@ class MacChannel(
                 answered = true
                 open = true
                 handler.post { log(EventType.CONNECTION, "Unlatch on the computer connected"); onChange() }
-                it.inputStream.bufferedReader().forEachLine { line -> handler.post { onLine(line) } }
+                it.inputStream.bufferedReader().forEachLine { line -> spoke = true; handler.post { onLine(line) } }
             }
         } catch (_: IOException) {
             // The helper is not running, or the link dropped. The loop tries again.
@@ -103,7 +107,7 @@ class MacChannel(
             open = false
             if (answered) handler.post { log(EventType.CONNECTION, "Unlatch on the computer disconnected"); onChange() }
         }
-        return answered
+        return spoke
     }
 
     private companion object {

@@ -161,14 +161,23 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
             is MacMessage.Reply -> onReply(message)
             is MacMessage.AppVersion -> onVersion(message.version)
             is MacMessage.Challenge -> challenge = message
+            is MacMessage.Linked -> if (linkCheck.isMine(message.nonce)) onProof(linkCheck.provenKeys(message))
+            is MacMessage.Refused -> if (linkCheck.isMine(message.nonce)) onProof(null)
             null -> log(EventType.PROBLEM, "Ignored an unknown message from the computer")
         }
     }
 
     /** Takes over [keys]. */
     fun checkLink(keys: LinkKeys) {
-        linkCheck.start(keys)
+        dropLinkCheck()
         checkingLink = true
+        val public = if (usesKeyboard) null else auth.newKey()
+        if (!usesKeyboard && public == null) {
+            keys.wipe()
+            endLinkCheck(LinkTest.NOT_SAVED)
+            return
+        }
+        linkCheck.start(keys, public)
         handler.removeCallbacks(linkNotAnswered)
         handler.postDelayed(linkNotAnswered, LINK_WAIT_MS)
         if (channel.isConnected && greeted) askForProof() else connectAgain() // Then asks as soon as the computer speaks.
@@ -176,14 +185,16 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
 
     /** Another check has taken its place, so this one has no result to show. */
     fun dropLinkCheck() {
+        if (!checkingLink) return
         handler.removeCallbacks(linkNotAnswered)
         linkCheck.stop()
         checkingLink = false
+        if (!usesKeyboard) auth.dropNewKey() // Does nothing once it is kept.
     }
 
     /** The computer answers this whether it is locked or not. */
     private fun askForProof() {
-        linkCheck.question()?.let { channel.send("CHECK $it") }
+        linkCheck.question()?.let(channel::send)
     }
 
     private val linkNotAnswered = Runnable { endLinkCheck(LinkTest.NO_ANSWER) }
@@ -198,16 +209,17 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         }
     }
 
-    private fun onProof(reply: MacMessage.Reply) {
-        val keys = linkCheck.provenKeys(reply)
-        val saved = keys != null && LinkTest.current.value == LinkTest.CHECKING && auth.link(keys, computer.platform)
+    /** Linux has the new key by now, so that one is kept even if the user has left the screen. */
+    private fun onProof(keys: LinkKeys?) {
+        val saved = keys != null &&
+            if (usesKeyboard) LinkTest.current.value == LinkTest.CHECKING && auth.link(keys) else auth.keepNewKey(keys)
         endLinkCheck(if (saved) LinkTest.RIGHT else if (keys != null) LinkTest.NOT_SAVED else LinkTest.WRONG)
         refresh()
     }
 
     private fun onReply(reply: MacMessage.Reply) {
         if (linkCheck.isAnswer(reply)) {
-            onProof(reply)
+            onProof(linkCheck.provenKeys(reply))
             return
         }
         val address = computer.address ?: return
@@ -323,7 +335,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
     /** Step 1: ask the computer to wake up and confirm that it is locked right now. */
     private fun ask(address: String) {
         handler.postDelayed(checkResult, RESULT_WAIT_MS)
-        if (!channel.send("CHECK ${policy.fingerprintGiven(address, now())}")) fail(Problem.NO_ANSWER)
+        if (!channel.send(MacMessage.check(policy.fingerprintGiven(address, now())))) fail(Problem.NO_ANSWER)
     }
 
     private fun stopTimers() {
@@ -355,8 +367,9 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
                 typed = channel.send(MacMessage.unlock(asked.nonce, result.signature))
                 if (typed) log(EventType.UNLOCK, "Told the computer to unlock") else fail(Problem.NO_ANSWER)
             }
-            HelperAuth.Result.Closed -> fail(Problem.EXPIRED)
-            HelperAuth.Result.Broken -> fail(Problem.LINK_LOST)
+            // The fingerprint is only seconds old here, so it has not expired. After a new one was added, some Android
+            // versions say only that the key is closed, and it never opens again.
+            HelperAuth.Result.Closed, HelperAuth.Result.Broken -> fail(Problem.LINK_LOST)
         }
     }
 

@@ -442,12 +442,18 @@ class MainActivity : ComponentActivity(), HomeActions, SettingsActions, DetailsA
         scanned = code // Which that page tries by itself.
     }
 
-    private fun onCodeEntered(keys: LinkKeys) =
-        if (setup.enabled && setup.bluetoothAllowed) UnlockService.checkLink(this, setup.id, keys)
-        else saveUnchecked(keys) // Asking the computer would turn Unlatch on.
+    private fun onCodeEntered(keys: LinkKeys) = when {
+        setup.enabled && setup.bluetoothAllowed -> UnlockService.checkLink(this, setup.id, keys)
+        setup.platform == Platform.MAC -> saveUnchecked(keys) // Asking the computer would turn Unlatch on.
+        else -> {
+            keys.wipe()
+            toast("Turn on Use Unlatch in Settings first.")
+        }
+    }
 
+    /** Only for a Mac. Linux has to take the key of this phone. */
     private fun saveUnchecked(keys: LinkKeys) {
-        val saved = HelperAuth(target).link(keys, setup.platform)
+        val saved = HelperAuth(target).link(keys)
         keys.wipe()
         if (saved) onLinked() else LinkTest.current.value = LinkTest.NOT_SAVED
     }

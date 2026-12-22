@@ -70,6 +70,7 @@ fun CodeScreen(
 
     val problem = when {
         unknownLetter && code.text.toString() == tried -> "That code has a letter Unlatch never uses. Check it again."
+        result == LinkTest.WRONG && platform == Platform.LINUX -> "Your computer refused this code. Each one works once, for 10 minutes. Use the one it shows now."
         result == LinkTest.WRONG -> "Your computer has a different code. Check it again."
         result == LinkTest.NO_ANSWER -> "Your computer did not answer. Check that Unlatch is open on it, and that it is near and awake."
         result == LinkTest.NOT_SAVED -> "This phone could not save the code. Add a fingerprint in its settings, then try again."
@@ -78,7 +79,7 @@ fun CodeScreen(
     StepPage(
         bar, if (checking) "Checking the code" else "Type the code", whereIsTheCode(platform), centered = false,
         foot = {
-            if (result == LinkTest.NO_ANSWER) SecondButton("Use it without checking") { use(onSaveUnchecked) }
+            if (result == LinkTest.NO_ANSWER && platform == Platform.MAC) SecondButton("Use it without checking") { use(onSaveUnchecked) }
             else SecondButton("Scan it instead", !checking, R.drawable.ic_qr, onScan)
             MainButton(
                 if (checking) "Checking with your computer…" else if (result == LinkTest.NO_ANSWER || result == LinkTest.NOT_SAVED) "Try again" else "Link",
