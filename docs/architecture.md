@@ -92,5 +92,6 @@ It uses the system's own Python its GObject package and GTK 4, and nothing else.
 - **The link code is in a file, not the keychain.** macOS ties a keychain item to one exact build of an app without an Apple team, so every update would break the link.
 - **Linux is not typed to.** Its lock screens open when logind says so, and the owner of a session may ask for that. So no password has to be on the phone, and any keyboard layout works.
 - **The first computer keeps its old names on the phone.** Android Keystore cannot rename a key, so `Computer.secret` gives the first one the names from when there was only one.
-- **One Mac per phone, for now.** Android can be the keyboard of one computer at a time. `MacAppScreen` offers Linux only when a Mac is already set up.
+- **The keyboard moves between Macs.** Android can be the keyboard of one computer at a time. It stays with the Mac used last, and starts to move when the fingerprint prompt for another one appears. `KeyboardMove` makes it leave the old Mac first, and `UnlockPolicy` lets the unlock wait up to 9 seconds for it. Not tried with two real Macs.
+- **A Mac without the keyboard is still called**, if there are several, to know whether it is locked. If macOS does not answer such calls, it shows as not connected, and **Connect** brings the keyboard there.
 - **Unlocking the phone never unlocks the computer.** Each unlock needs its own tap and fingerprint.

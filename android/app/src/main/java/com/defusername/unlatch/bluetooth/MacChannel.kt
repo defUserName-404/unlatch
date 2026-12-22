@@ -20,8 +20,6 @@ class MacChannel(
     private val adapter: BluetoothAdapter,
     private val handler: Handler,
     private val address: String?,
-    /** The longest pause between calls. Unlocking the phone also makes it call. */
-    private val retryMaxMs: Long,
     private val onLine: (String) -> Unit,
     private val onChange: () -> Unit,
     private val log: (EventType, String) -> Unit,
@@ -29,6 +27,9 @@ class MacChannel(
     private val callNow = Semaphore(0)
     @Volatile private var running = false
     @Volatile private var mayCall = false
+
+    /** The longest pause between calls. Unlocking the phone also makes it call. */
+    @Volatile private var retryMaxMs = CALL_FAR_MAX_MS
     @Volatile private var socket: BluetoothSocket? = null
     @Volatile private var open = false
 
@@ -52,8 +53,16 @@ class MacChannel(
 
     /** For a Mac, only while the keyboard link is up: then it is awake and near, so calling is cheap. */
     fun setComputerNear(near: Boolean) {
+        retryMaxMs = if (near) CALL_MAX_MS else CALL_FAR_MAX_MS
         mayCall = near
         if (near) callNow.release()
+    }
+
+    /** Nothing tells whether it is near, so most calls reach nobody. Fewer of them save battery. */
+    fun callAnyway() {
+        retryMaxMs = CALL_FAR_MAX_MS
+        mayCall = true
+        callNow.release()
     }
 
     fun stop() {
@@ -99,6 +108,8 @@ class MacChannel(
 
     private companion object {
         const val RETRY_MIN_MS = 3_000L
+        const val CALL_MAX_MS = 60_000L
+        const val CALL_FAR_MAX_MS = 300_000L
 
         /** Computers are called one after the other: calling is slow, and Android does not do it well twice at once. */
         val CALLING = Any()

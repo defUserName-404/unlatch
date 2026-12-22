@@ -47,6 +47,12 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
 
         /** There is more than one computer, so say which one is meant. */
         val several: Boolean
+
+        /** There is more than one Mac, so the keyboard may be with another one. */
+        val severalMacs: Boolean
+
+        /** The Mac that has the keyboard, or that it is on its way to. */
+        fun ownsKeyboard(session: ComputerSession): Boolean
         fun onStatusChanged()
         fun showProblem(computer: Computer, problem: Problem)
         fun hideProblem(computer: Computer)
@@ -61,7 +67,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
     val usesKeyboard = computer.platform == Platform.MAC
     private val channel = MacChannel(
-        shared.adapter, handler, computer.address, if (usesKeyboard) CALL_MAX_MS else CALL_FAR_MAX_MS,
+        shared.adapter, handler, computer.address,
         { line -> if (!closed) onLine(line) }, { if (!closed) onChannelChanged() }, ::log,
     )
 
@@ -74,10 +80,14 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
     /** The password was typed, or Linux was told to unlock. */
     private var typed = false
     private var unlocking = false
+    private var awaitingKeyboard = false
     private var greeted = false
     private var version: Version? = null
 
     private val hasKeyboard get() = computer.address != null && shared.keyboard?.address == computer.address
+
+    /** An unlock is under way and nothing was typed yet, so the keyboard must stay. */
+    val needsKeyboard get() = usesKeyboard && unlocking && !typed
 
     private val checkResult = Runnable {
         unlocking = false
@@ -98,14 +108,14 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
 
     fun start() {
         channel.start()
-        channel.setComputerNear(if (usesKeyboard) hasKeyboard else true) // For Linux, nothing else tells when it is near.
+        call()
         refresh()
     }
 
     /** For good: a closed session does nothing more. */
     fun close(last: Status? = null) {
         if (closed) return
-        handler.removeCallbacks(checkResult)
+        stopTimers()
         endLinkCheck(LinkTest.NO_ANSWER)
         unlocking = false
         if (last != null) show(last)
@@ -116,17 +126,25 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
     /** Starts over, even if there seems to be a connection. The keyboard is not touched. */
     fun reconnect() {
         channel.close()
-        if (!usesKeyboard) channel.setComputerNear(true)
+        call()
     }
+
+    /**
+     * Having the keyboard shows that a Mac is awake and near. The only Mac is called just then. With several, the
+     * others have no keyboard to tell, and are called anyway, as Linux is, to know whether they are locked.
+     */
+    private fun call() =
+        if (usesKeyboard && (hasKeyboard || !shared.severalMacs)) channel.setComputerNear(hasKeyboard) else channel.callAnyway()
 
     /** Without waiting for the next regular try. */
     fun connectAgain() {
-        if (usesKeyboard && !hasKeyboard) shared.keyboard?.connectNow()
-        else if (!channel.isConnected) channel.setComputerNear(true)
+        if (usesKeyboard && !hasKeyboard && shared.ownsKeyboard(this)) shared.keyboard?.connectNow()
+        if (!channel.isConnected) call()
     }
 
     fun onKeyboardChanged() {
-        if (usesKeyboard) channel.setComputerNear(hasKeyboard)
+        if (usesKeyboard) call()
+        if (awaitingKeyboard && hasKeyboard) askWhenSettled()
         refresh()
     }
 
@@ -221,7 +239,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
                 !shared.adapter.isEnabled -> Status.BLUETOOTH_OFF
                 !usesKeyboard && !channel.isConnected -> Status.LINUX_AWAY
                 usesKeyboard && shared.keyboard?.isStuck == true -> Status.BLUETOOTH_STUCK
-                usesKeyboard && !hasKeyboard -> Status.MAC_AWAY
+                usesKeyboard && !hasKeyboard && !(shared.severalMacs && channel.isConnected) -> Status.MAC_AWAY
                 !channel.isConnected -> Status.HELPER_AWAY
                 !worksWithThis() -> if (version!! > Updater.current) Status.PHONE_TOO_OLD else Status.MAC_TOO_OLD
                 !auth.isLinked(computer.platform) -> Status.NOT_LINKED
@@ -258,14 +276,14 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
             unlocking = false
             if (typed) Settings(context).unlocked(computer.id)
             typed = false
-            handler.removeCallbacks(checkResult)
+            stopTimers()
             shared.hideProblem(computer)
             Updater.updateIfDue(context)
         }
         refresh()
     }
 
-    /** Step 1, after a fingerprint: ask the computer to wake up and confirm that it is locked right now. */
+    /** After a fingerprint. If the keyboard is still with another Mac, or has just arrived, first waits for it. */
     fun unlock() {
         val address = computer.address ?: return
         if (keyguard.isDeviceLocked) return
@@ -276,15 +294,49 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
         ComputerState.clearProblem(computer.id)
         refresh()
         shared.hideProblem(computer)
-        handler.removeCallbacks(checkResult)
+        stopTimers()
+        if (!usesKeyboard || (hasKeyboard && shared.keyboard?.isSettled == true)) {
+            ask(address)
+            return
+        }
+        policy.awaitKeyboard(address, now())
+        awaitingKeyboard = true
+        handler.postDelayed(noKeyboard, UnlockPolicy.KEYBOARD_WINDOW_MS)
+        if (hasKeyboard) askWhenSettled()
+    }
+
+    private val noKeyboard = Runnable { fail(Problem.NO_KEYBOARD) }
+
+    private fun askWhenSettled() {
+        handler.removeCallbacks(settled)
+        handler.postDelayed(settled, HidKeyboard.SETTLE_MS)
+    }
+
+    private val settled = Runnable {
+        val address = computer.address
+        // If it is gone again, this waits for the next time, or until the time is up.
+        if (address == null || !awaitingKeyboard || !policy.keyboardArrived(shared.keyboard?.address, now())) return@Runnable
+        stopTimers()
+        if (keyguard.isDeviceLocked) giveUp() else ask(address)
+    }
+
+    /** Step 1: ask the computer to wake up and confirm that it is locked right now. */
+    private fun ask(address: String) {
         handler.postDelayed(checkResult, RESULT_WAIT_MS)
         if (!channel.send("CHECK ${policy.fingerprintGiven(address, now())}")) fail(Problem.NO_ANSWER)
+    }
+
+    private fun stopTimers() {
+        awaitingKeyboard = false
+        handler.removeCallbacks(checkResult)
+        handler.removeCallbacks(noKeyboard)
+        handler.removeCallbacks(settled)
     }
 
     /** The user went on to unlock another computer, before this one answered. */
     fun giveUp() {
         if (!unlocking || typed) return
-        handler.removeCallbacks(checkResult)
+        stopTimers()
         unlocking = false
         refresh()
     }
@@ -340,7 +392,7 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
 
     /** Ends this attempt with one message, so a later "did not unlock" cannot replace it. */
     private fun fail(problem: Problem) {
-        handler.removeCallbacks(checkResult)
+        stopTimers()
         unlocking = false
         typed = false
         log(EventType.PROBLEM, problem.title)
@@ -358,9 +410,5 @@ class ComputerSession(val computer: Computer, private val shared: Shared) {
     private companion object {
         const val RESULT_WAIT_MS = 10_000L
         const val LINK_WAIT_MS = 12_000L
-        const val CALL_MAX_MS = 60_000L
-
-        /** Without a keyboard link to say that the computer is near, most calls reach nobody. Saves battery. */
-        const val CALL_FAR_MAX_MS = 300_000L
     }
 }

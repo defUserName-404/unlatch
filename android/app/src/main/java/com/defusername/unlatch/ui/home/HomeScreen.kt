@@ -59,6 +59,9 @@ interface HomeActions : SettingsActions {
     fun setEnabled(on: Boolean)
     fun unlock(id: String)
 
+    /** Brings the keyboard to that Mac. */
+    fun connect(id: String)
+
     /** Leads to where the link code or password of that computer can be entered again. */
     fun fix(id: String, fix: Problem.Fix)
     fun connectAgain()
@@ -71,6 +74,7 @@ interface HomeActions : SettingsActions {
 fun HomeScreen(setups: List<Setup>, states: Map<String, ComputerState>, lastUnlocked: String?, versions: Versions, actions: HomeActions) {
     val several = setups.size > 1
     val ready = setups.filter { it.complete }
+    val severalMacs = ready.count { it.platform == Platform.MAC } > 1
     Page("Unlatch", action = { if (several || ready.isNotEmpty()) BarButton(R.drawable.ic_settings, "Settings", actions::openSettings) }) {
         if (!several && ready.isEmpty()) {
             FirstSetup(setups.first(), states, versions, actions)
@@ -99,7 +103,7 @@ fun HomeScreen(setups: List<Setup>, states: Map<String, ComputerState>, lastUnlo
             Group {
                 setups.forEachIndexed { i, setup ->
                     if (i > 0) Rule()
-                    ComputerLine(setup, states[setup.id] ?: ComputerState.OFF, actions)
+                    ComputerLine(setup, states[setup.id] ?: ComputerState.OFF, severalMacs, actions)
                 }
             }
         }
@@ -127,12 +131,15 @@ private fun FirstSetup(setup: Setup, states: Map<String, ComputerState>, version
 }
 
 @Composable
-private fun ComputerLine(setup: Setup, state: ComputerState, actions: HomeActions) {
+private fun ComputerLine(setup: Setup, state: ComputerState, severalMacs: Boolean, actions: HomeActions) {
     val name = setup.computer ?: "New computer"
     val open = { actions.openComputer(setup.id) }
     if (!setup.complete) LinkLine(name, state.problem?.title ?: "Finish setting it up", open, setup.platform.icon)
     else if (state.status == Status.LOCKED) {
         Line(name, state.problem?.title ?: "Locked", open, setup.platform.icon) { SmallButton("Unlock") { actions.unlock(setup.id) } }
+    } else if (state.status == Status.MAC_AWAY && severalMacs) {
+        // The keyboard may be with another Mac.
+        Line(name, "Not connected", open, setup.platform.icon) { SmallButton("Connect") { actions.connect(setup.id) } }
     } else LinkLine(
         name,
         when (state.status) {

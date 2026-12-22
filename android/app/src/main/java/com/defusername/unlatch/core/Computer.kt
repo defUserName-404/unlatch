@@ -24,6 +24,16 @@ data class Computer(
     companion object {
         const val FIRST = "first"
 
+        /**
+         * Which Mac this phone is a keyboard for, as it can be that for only one at a time: the [last] one it was
+         * used for, or else the first that is ready for it. During setup, a Mac that is not chosen yet.
+         */
+        fun keyboardOwner(computers: List<Computer>, last: String?): Computer? {
+            val macs = computers.filter { it.platform == Platform.MAC }
+            val chosen = macs.filter { it.address != null }
+            return chosen.firstOrNull { it.id == last } ?: chosen.firstOrNull() ?: macs.firstOrNull()
+        }
+
         fun newId() = UUID.randomUUID().toString().take(8)
 
         /** One line per computer, with tabs between the parts. The name comes last. */

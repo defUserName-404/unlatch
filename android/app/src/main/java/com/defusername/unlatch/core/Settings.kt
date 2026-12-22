@@ -40,6 +40,11 @@ class Settings(context: Context) {
     /** The computer that was unlocked last, by its id. */
     val lastUnlocked: String? get() = prefs.getString("lastUnlocked", null)
 
+    /** The Mac that this phone was a keyboard for last, by its id. */
+    var keyboardMac: String?
+        get() = prefs.getString("keyboardMac", null)
+        set(value) = prefs.edit().putString("keyboardMac", value).apply()
+
     fun unlocked(id: String) {
         if (lastUnlocked != id) prefs.edit().putString("lastUnlocked", id).apply()
         find(id)?.takeIf { it.firstTry }?.let { change(it) { computer -> computer.copy(firstTry = false) } }

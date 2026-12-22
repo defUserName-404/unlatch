@@ -27,16 +27,14 @@ import com.defusername.unlatch.ui.components.TaskPage
  */
 @Composable
 fun MacAppScreen(
-    chosen: Platform, computer: String?, otherMac: String?, address: String, onShare: () -> Unit, onDone: (Platform) -> Unit, onBack: () -> Unit,
+    chosen: Platform, computer: String?, address: String, onShare: () -> Unit, onDone: (Platform) -> Unit, onBack: () -> Unit,
 ) = TaskPage(
     "Get the computer app", "Unlatch needs its own app on your computer. It tells this phone when the computer is locked.", onBack,
 ) {
     var platform by rememberSaveable { mutableStateOf(chosen) }
     Group {
-        if (otherMac == null) {
-            ChoiceLine("Mac", platform == Platform.MAC) { platform = Platform.MAC }
-            Rule()
-        }
+        ChoiceLine("Mac", platform == Platform.MAC) { platform = Platform.MAC }
+        Rule()
         ChoiceLine("Linux", platform == Platform.LINUX) { platform = Platform.LINUX }
     }
     Spacer(Modifier.height(16.dp))
@@ -57,14 +55,9 @@ fun MacAppScreen(
             Line("3. Keep its window open", "It shows the link code for a later step. It is also in your apps, under Unlatch.")
         }
     }
-    val note = when {
-        platform != chosen && computer != null -> "This replaces $computer. To use both, go back and choose Add another computer in Settings."
-        otherMac != null -> "This phone can unlock one Mac, and that is $otherMac."
-        else -> null
-    }
-    if (note != null) {
+    if (platform != chosen && computer != null) {
         Text(
-            note,
+            "This replaces $computer. To use both, go back and choose Add another computer in Settings.",
             Modifier.padding(top = 16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

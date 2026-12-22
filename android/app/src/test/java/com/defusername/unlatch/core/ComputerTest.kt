@@ -31,4 +31,17 @@ class ComputerTest {
         assertEquals("helper-link", mac.secret("helper-link"))
         assertEquals("helper-link-b2", linux.secret("helper-link"))
     }
+
+    @Test fun theKeyboardStaysWithTheMacUsedLast() {
+        val other = Computer("c3", Platform.MAC, "AA:BB:CC:DD:EE:03", "Other Mac")
+        val notChosenYet = Computer("d4", Platform.MAC)
+        fun owner(last: String?, vararg computers: Computer) = Computer.keyboardOwner(computers.toList(), last)
+        assertEquals(mac, owner(null, linux, mac, other))
+        assertEquals(other, owner("c3", linux, mac, other))
+        assertEquals("the last one was removed", mac, owner("gone", mac, other))
+        assertEquals("Linux needs no keyboard", mac, owner("b2", linux, mac))
+        assertEquals("setting up another one", mac, owner("d4", notChosenYet, mac))
+        assertEquals("setting up the first one", notChosenYet, owner(null, linux, notChosenYet))
+        assertEquals(null, owner("b2", linux))
+    }
 }

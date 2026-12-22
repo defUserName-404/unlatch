@@ -12,9 +12,27 @@ class UnlockPolicy(private val newNonce: () -> String) {
     private var nonce: String? = null
     private var asked: String? = null
     private var askedAt = 0L
+    private var awaited: String? = null
+    private var awaitedSince = 0L
 
     /** The user touched the sensor to unlock the computer at [address]. Returns the question to ask it. */
-    fun fingerprintGiven(address: String, now: Long): String = newNonce().also { nonce = it; asked = address; askedAt = now }
+    fun fingerprintGiven(address: String, now: Long): String =
+        newNonce().also { nonce = it; asked = address; askedAt = now; awaited = null }
+
+    /** The same, for a Mac that this phone has yet to connect to as a keyboard. Ends any earlier question. */
+    fun awaitKeyboard(address: String, now: Long) {
+        nonce = null
+        asked = null
+        awaited = address
+        awaitedSince = now
+    }
+
+    /** True once, if the keyboard has reached that Mac in time. Then ask it, without another fingerprint. */
+    fun keyboardArrived(connectedTo: String?, now: Long): Boolean {
+        if (awaited == null || connectedTo != awaited) return false
+        awaited = null
+        return now - awaitedSince in 0..KEYBOARD_WINDOW_MS
+    }
 
     /** False for a late answer to an earlier question, which no longer matters, or one from another computer. */
     fun isAnswer(from: String, reply: MacMessage.Reply) = nonce != null && reply.nonce == nonce && from == asked
@@ -31,5 +49,8 @@ class UnlockPolicy(private val newNonce: () -> String) {
     companion object {
         /** Long enough for a Mac to turn its screen on first. */
         const val REPLY_WINDOW_MS = 4_000L
+
+        /** With the time to answer, this has to fit in the 15 seconds for which a fingerprint opens the password. */
+        const val KEYBOARD_WINDOW_MS = 9_000L
     }
 }

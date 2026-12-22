@@ -61,6 +61,38 @@ class UnlockPolicyTest {
         assertTrue(policy.isRightKeyboard(B))
     }
 
+    @Test fun asksOnceWhenTheKeyboardArrives() {
+        policy.awaitKeyboard(B, 0)
+        assertFalse(policy.keyboardArrived(null, 100))
+        assertFalse("still on the other Mac", policy.keyboardArrived(A, 200))
+        assertTrue(policy.keyboardArrived(B, 5_000))
+        assertFalse("again, without a new fingerprint", policy.keyboardArrived(B, 5_001))
+    }
+
+    @Test fun neverAsksWhenTheKeyboardIsLate() {
+        policy.awaitKeyboard(B, 0)
+        assertFalse(policy.keyboardArrived(B, UnlockPolicy.KEYBOARD_WINDOW_MS + 1))
+        assertFalse(policy.keyboardArrived(B, 10))
+    }
+
+    @Test fun waitingForTheKeyboardEndsTheLastQuestion() {
+        policy.fingerprintGiven(A, 0)
+        policy.awaitKeyboard(B, 10)
+        assertFalse(policy.mayType(A, Reply("n1", true), 20))
+        assertFalse(policy.isRightKeyboard(A))
+    }
+
+    @Test fun aNewQuestionEndsTheWaiting() {
+        policy.awaitKeyboard(B, 0)
+        policy.fingerprintGiven(A, 10)
+        assertFalse(policy.keyboardArrived(B, 20))
+        assertTrue(policy.mayType(A, Reply("n1", true), 30))
+    }
+
+    /** The key opens for 15 seconds. */
+    @Test fun allOfItFitsInOneFingerprint() =
+        assertTrue(UnlockPolicy.KEYBOARD_WINDOW_MS + UnlockPolicy.REPLY_WINDOW_MS < 15_000)
+
     private companion object {
         const val A = "AA:BB:CC:DD:EE:01"
         const val B = "AA:BB:CC:DD:EE:02"

@@ -52,6 +52,8 @@ class PromptActivity : Activity() {
     private fun ask(id: String?, mayPick: Boolean) {
         val name = computers.firstOrNull { it.id == id }?.name.takeIf { computers.size > 1 } ?: "your computer"
         val other = ("Another computer" to ::pick).takeIf { mayPick && locked().size > 1 }
+        // Moving the keyboard to another Mac takes a while, so begin before the finger is on the sensor.
+        UnlockService.start(this, UnlockService.ACTION_USE_KEYBOARD, id)
         Fingerprint.ask(this, "Unlock $name", cancel, other) { ok ->
             if (ok) UnlockService.start(this, UnlockService.ACTION_UNLOCK, id)
             finish()

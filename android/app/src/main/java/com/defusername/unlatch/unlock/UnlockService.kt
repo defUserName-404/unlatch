@@ -23,6 +23,7 @@ import com.defusername.unlatch.core.ComputerState
 import com.defusername.unlatch.core.EventLog
 import com.defusername.unlatch.core.EventType
 import com.defusername.unlatch.core.LinkTest
+import com.defusername.unlatch.core.Platform
 import com.defusername.unlatch.core.Problem
 import com.defusername.unlatch.core.Settings
 import com.defusername.unlatch.core.Status
@@ -55,6 +56,7 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
     private val waiting = mutableListOf<() -> Unit>()
     private var shown: Pair<Status, String>? = null
     override val several get() = sessions.size > 1
+    override val severalMacs get() = sessions.count { it.usesKeyboard && it.computer.address != null } > 1
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
 
     /** Only reconnects. Unlocking the phone never unlocks a computer by itself. */
@@ -102,8 +104,8 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
 
     private fun session(id: String?) = sessions.firstOrNull { it.computer.id == id }
 
-    /** Android can be the keyboard of one computer at a time, and that is the first Mac. */
-    private fun keyboardOwner() = sessions.firstOrNull { it.usesKeyboard }
+    private fun keyboardOwner() = session(Computer.keyboardOwner(sessions.map { it.computer }, settings.keyboardMac)?.id)
+    override fun ownsKeyboard(session: ComputerSession) = session === keyboardOwner()
 
     /** Makes the sessions and the keyboard match the computers in the settings. Leaves alone what has not changed. */
     private fun sync() {
@@ -129,12 +131,13 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
             // Otherwise it is there, or on its way.
             owner !in kept || (keyboard.address != null && keyboard.address != owner.computer.address) -> moveKeyboard()
         }
-        refresh()
+        onKeyboardChanged() // There may now be several Macs, or only one again.
         onStatusChanged()
     }
 
+    /** Makes the keyboard go to its owner. */
     private fun moveKeyboard() {
-        keyboard?.connectNow()
+        keyboard?.connectNow(hurry = severalMacs)
         onKeyboardChanged() // It does not tell when it leaves a computer by itself.
     }
 
@@ -191,6 +194,7 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
             ACTION_TRY_AGAIN -> handler.post(::connectAgain)
             ACTION_REFRESH -> handler.post(::refresh)
             ACTION_CHECK_LINK -> handler.post(::startLinkCheck)
+            ACTION_USE_KEYBOARD -> handler.post { useKeyboard(id) }
             ACTION_UNLOCK -> handler.post { unlock(id) }
         }
         return START_STICKY
@@ -199,6 +203,8 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
     /** The user chose this computer, perhaps not for the first time. */
     private fun reconnect(id: String?) {
         val before = session(id)
+        // The keyboard is what shows a Mac that this phone is there, so setup needs it.
+        settings.computers.firstOrNull { it.id == id && it.platform == Platform.MAC && it.address != null }?.let { settings.keyboardMac = it.id }
         sync()
         val session = session(id) ?: return
         if (session !== before) return // It has just started.
@@ -225,9 +231,19 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
         }
     }
 
+    /** Brings the keyboard to this Mac. Does nothing for Linux, or if it is there already. */
+    private fun useKeyboard(id: String?) {
+        val session = session(id) ?: return
+        if (!session.usesKeyboard || session.computer.address == null || keyboard?.address == session.computer.address) return
+        if (sessions.any { it !== session && it.needsKeyboard }) return
+        settings.keyboardMac = session.computer.id
+        moveKeyboard()
+    }
+
     private fun unlock(id: String?) {
         val session = session(id) ?: return
         sessions.forEach { if (it !== session) it.giveUp() }
+        if (session !== keyboardOwner()) useKeyboard(id) // Usually on its way since the prompt appeared.
         session.unlock()
     }
 
@@ -304,6 +320,7 @@ class UnlockService : Service(), ComputerSession.Shared, Updater.Host {
         const val ACTION_REFRESH = "refresh"
         private const val ACTION_CHECK_LINK = "checkLink"
         const val ACTION_UNLOCK = "unlock"
+        const val ACTION_USE_KEYBOARD = "useKeyboard"
 
         /** Extra: which computer, by its id. */
         const val COMPUTER = "computer"

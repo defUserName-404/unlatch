@@ -24,6 +24,7 @@ Shown at the top of the phone app until the next try, and as a notification.
 |---|---|
 | Computer did not unlock | Mac: the password was typed, but it is still locked. If it repeats, save the password again. Linux: the desktop did not react. See below |
 | Your computer did not answer | The connection dropped, or the answer came too late. Try again |
+| Could not reach your Mac | With several Macs, the keyboard did not get there in time. Tap **Connect** next to that Mac, wait until it is connected, and try again |
 | Fingerprint expired | The computer took too long to answer. Try again |
 | Caps Lock is on | Turn it off on the Mac |
 | Link your computer again | It has a new link code, or, with Linux, a fingerprint was added to the phone, which destroys the key on purpose. Scan the code again |

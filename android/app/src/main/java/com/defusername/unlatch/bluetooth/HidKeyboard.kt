@@ -26,13 +26,18 @@ class HidKeyboard(
     private var registered = false
     private var registerTries = 0
     private var connected: BluetoothDevice? = null
+    private var connectedAt = 0L
     private var retryMs = RECONNECT_MIN_MS
+    private val move = KeyboardMove()
 
     var capsLockOn = false
         private set
 
     /** The computer that everything typed goes to. */
     val address: String? get() = connected?.address
+
+    /** Right after connecting, the computer still has to say whether Caps Lock is on, and to get used to the keyboard. */
+    val isSettled get() = connected != null && SystemClock.elapsedRealtime() - connectedAt >= SETTLE_MS
 
     /** The phone never released an old keyboard slot. Only restarting Bluetooth clears it. */
     val isStuck get() = !registered && registerTries >= STUCK_AFTER_TRIES
@@ -45,6 +50,10 @@ class HidKeyboard(
         }
     }
     private val reconnect = Runnable { connectToComputer() }
+    private val leaveTimeout = Runnable {
+        move.stopWaiting()
+        connectToComputer()
+    }
 
     private val profileListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
@@ -64,6 +73,8 @@ class HidKeyboard(
                 registered = false
                 registerTries = 0
                 connected = null
+                move.stopWaiting()
+                handler.removeCallbacks(leaveTimeout)
                 handler.removeCallbacks(retryRegister)
                 handler.removeCallbacks(reconnect)
                 onChange()
@@ -81,13 +92,23 @@ class HidKeyboard(
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
+            if (state == BluetoothProfile.STATE_DISCONNECTED && move.isGone(device.address)) {
+                handler.removeCallbacks(leaveTimeout)
+                EventLog.add(EventType.CONNECTION, "Disconnected from ${device.name}")
+                connectToComputer()
+                return
+            }
             if (device.address != computer()) {
-                if (state == BluetoothProfile.STATE_CONNECTED) hid?.disconnect(device)
+                if (state == BluetoothProfile.STATE_CONNECTED) leave(device)
+                if (state == BluetoothProfile.STATE_DISCONNECTED && device.address == address) connected = null
                 return
             }
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connected = device
+                    connectedAt = SystemClock.elapsedRealtime()
+                    move.arrived()
+                    handler.removeCallbacks(leaveTimeout)
                     capsLockOn = false
                     retryMs = RECONNECT_MIN_MS
                     handler.removeCallbacks(reconnect)
@@ -99,6 +120,10 @@ class HidKeyboard(
                     connected = null
                     onChange()
                     scheduleReconnect()
+                    if (move.tryQuickly()) {
+                        handler.removeCallbacks(reconnect)
+                        handler.postDelayed(reconnect, QUICK_RETRY_MS)
+                    }
                 }
             }
         }
@@ -108,11 +133,13 @@ class HidKeyboard(
         }
 
         override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray) {
-            readLeds(data)
+            if (device.address == address) readLeds(data)
             hid?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
         }
 
-        override fun onInterruptData(device: BluetoothDevice, reportId: Byte, data: ByteArray) = readLeds(data)
+        override fun onInterruptData(device: BluetoothDevice, reportId: Byte, data: ByteArray) {
+            if (device.address == address) readLeds(data)
+        }
     }
 
     fun start() {
@@ -125,10 +152,12 @@ class HidKeyboard(
     fun stop(done: () -> Unit) {
         val proxy = hid
         val device = connected
+        val busy = device != null || !move.mayConnect
         stopped = true
         hid = null // Stops the callbacks from reconnecting or re-registering.
         handler.removeCallbacks(retryRegister)
         handler.removeCallbacks(reconnect)
+        handler.removeCallbacks(leaveTimeout)
         connected = null
         if (proxy != null && device != null) proxy.disconnect(device)
         handler.postDelayed({
@@ -137,14 +166,24 @@ class HidKeyboard(
                 proxy?.let { adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, it) }
                 done()
             }, RELEASE_WAIT_MS)
-        }, if (device != null) RELEASE_WAIT_MS else 0)
+        }, if (busy) RELEASE_WAIT_MS else 0)
     }
 
-    fun connectNow() {
+    /** Goes to the computer that [computer] names now, leaving any other. With [hurry], tries harder at first. */
+    fun connectNow(hurry: Boolean = false) {
         retryMs = RECONNECT_MIN_MS
+        move.begin(hurry)
         handler.removeCallbacks(reconnect)
-        connected?.takeIf { it.address != computer() }?.let { hid?.disconnect(it); connected = null }
+        connected?.takeIf { it.address != computer() }?.let(::leave)
         connectToComputer()
+    }
+
+    private fun leave(device: BluetoothDevice) {
+        if (device.address == address) connected = null
+        move.leave(device.address)
+        hid?.disconnect(device)
+        handler.removeCallbacks(leaveTimeout)
+        handler.postDelayed(leaveTimeout, LEAVE_WAIT_MS)
     }
 
     /** Clears the field, types [password], presses Enter once. Presses no Enter if any key failed. */
@@ -193,7 +232,7 @@ class HidKeyboard(
     private fun connectToComputer() {
         val address = computer() ?: return
         val proxy = hid ?: return
-        if (!registered || connected != null) return
+        if (!registered || connected != null || !move.mayConnect) return
         val device = adapter.bondedDevices.firstOrNull { it.address == address }
         if (device == null) {
             EventLog.add(EventType.PROBLEM, "The chosen computer is no longer paired")
@@ -210,12 +249,17 @@ class HidKeyboard(
         retryMs = (retryMs * 2).coerceAtMost(RECONNECT_MAX_MS)
     }
 
-    private companion object {
-        const val KEY_GAP_MS = 15L
-        const val RELEASE_WAIT_MS = 1_500L
-        const val REGISTER_RETRY_MS = 4_000L
-        const val STUCK_AFTER_TRIES = 3
-        const val RECONNECT_MIN_MS = 15_000L
-        const val RECONNECT_MAX_MS = 300_000L
+    companion object {
+        private const val KEY_GAP_MS = 15L
+        private const val RELEASE_WAIT_MS = 1_500L
+        private const val REGISTER_RETRY_MS = 4_000L
+        private const val STUCK_AFTER_TRIES = 3
+        private const val LEAVE_WAIT_MS = 3_000L
+        private const val QUICK_RETRY_MS = 500L
+
+        /** See [isSettled]. */
+        const val SETTLE_MS = 700L
+        private const val RECONNECT_MIN_MS = 15_000L
+        private const val RECONNECT_MAX_MS = 300_000L
     }
 }

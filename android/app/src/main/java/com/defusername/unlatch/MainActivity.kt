@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     Screen.DETAILS ->
                         if (setup.complete) DetailsScreen(setup.platform, setup.computer, this, ::goBack)
                         else SetupScreen(setup, state.problem, versions, settings.find(setup.id) != null, this, ::goBack)
-                    Screen.MAC_APP -> MacAppScreen(setup.platform, setup.computer, otherMac(), downloadPage.removePrefix("https://"), ::shareDownloadPage, ::onMacAppReady, ::goBack)
+                    Screen.MAC_APP -> MacAppScreen(setup.platform, setup.computer, downloadPage.removePrefix("https://"), ::shareDownloadPage, ::onMacAppReady, ::goBack)
                     Screen.COMPUTER -> ComputerScreen(setup.platform, ::pairedComputers, ::onComputerChosen, ::makeVisible, ::goBack)
                     Screen.CODE -> CodeScreen(setup.platform, scanned, linkTest, ::onCodeEntered, ::saveUnchecked, ::scanCode, ::goBack)
                     Screen.SCAN -> ScanScreen(::onCodeScanned, ::goBack)
@@ -183,12 +183,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     /** Outside the pages of one computer, the only one there is, or the one that setup is about to fill in. */
     private val target: Computer
-        get() = if (Screen.DETAILS in path) settings.find(selected) ?: newComputer(selected) else settings.computersOrNew.first()
-
-    private fun newComputer(id: String) = Computer(id, if (settings.computers.any { it.platform == Platform.MAC }) Platform.LINUX else Platform.MAC)
-
-    /** Until this phone can move its keyboard from one Mac to another, only one can be set up. */
-    private fun otherMac() = settings.computers.firstOrNull { it.platform == Platform.MAC && it.id != setup.id }?.let { it.name ?: "another one" }
+        get() = if (Screen.DETAILS in path) settings.find(selected) ?: Computer(selected) else settings.computersOrNew.first()
 
     private fun entry(setup: Setup) = ComputerEntry(
         setup.id, setup.computer ?: "New computer",
@@ -294,6 +289,8 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (computer.address != null) removed = computer.name ?: "Computer"
         refresh()
     }
+
+    override fun connect(id: String) = UnlockService.start(this, UnlockService.ACTION_USE_KEYBOARD, id)
 
     override fun fix(id: String, fix: Problem.Fix) {
         if (setups.size > 1) openComputer(id)
