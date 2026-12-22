@@ -33,8 +33,8 @@ Tap Unlatch in its notification, in the app, or in Quick Settings. The app offer
 ## Security
 
 - The Mac password is encrypted on the phone, and only a fingerprint opens it. Enrolling a new fingerprint destroys the key.
-- The computer's answers are signed with a link code that never travels over Bluetooth, so another device cannot pretend to be your computer.
-- On Linux, the phone's message is signed too, with a key that only a fingerprint opens.
+- The computer's answers are signed with a key from the link code, which never travels over Bluetooth, so another device cannot pretend to be your computer.
+- On Linux, the phone's message is signed too, with a key that never leaves the phone and that only a fingerprint opens. The code links one phone, once, and cannot unlock anything.
 - The apps use the internet only to download updates from this repository, and accept only updates signed with the same key.
 - Anyone who can unlock your phone with a fingerprint can unlock your computer.
 
@@ -45,7 +45,7 @@ After a restart, FileVault needs the password typed by hand. [More about securit
 Download the file for your computer and the one for your phone from the [latest release](https://github.com/defUserName-404/unlatch/releases/latest).
 
 - **Mac** (macOS 14 or later, Apple silicon): unzip `Unlatch-mac.zip`, move Unlatch to your Applications folder and open it. Apple has not checked this app, so macOS blocks it the first time: go to System Settings > Privacy & Security and choose **Open Anyway**. Then turn on **Open at Login** in its menu.
-- **Linux** (GNOME, and probably KDE Plasma, with systemd): unpack `Unlatch-linux.tar.gz`, open a terminal in its folder and run `./install.sh`. It needs no root, and opens a small window with the link code. Later, find it in your apps. It needs GTK 4, which GNOME already has. `./install.sh --remove` removes it.
+- **Linux** (GNOME, and probably KDE Plasma, with systemd): unpack `Unlatch-linux.tar.gz`, open a terminal in its folder and run `./install.sh`. It needs no root, and opens a small window with the link code. Later, find it in your apps, for example to link another phone or remove this one. It needs GTK 4, which GNOME already has. `./install.sh --remove` removes it.
 - **Phone** (Android 11 or later): open `Unlatch.apk` and allow your browser to install apps. Then open Unlatch, tap **Add a computer** and follow its steps. It checks the link code with your computer, and ends with a first try.
 
 ## Updates

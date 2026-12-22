@@ -8,9 +8,9 @@ Start with the card at the top of the phone app, and **Settings > Activity** for
 |---|---|
 | Bluetooth is off | Turn it on |
 | Bluetooth is stuck | Turn the phone's Bluetooth off and on. This can happen if the app was removed or replaced while connected |
-| Not connected | Tap the card. If it does not help, check that it is awake, near, and has Bluetooth on. If it stays, check that the phone and computer are still paired. On Linux, also check `systemctl --user status unlatch` |
+| Not connected | Tap the card. If it does not help, check that it is awake, near, and has Bluetooth on. If it stays, check that the phone and computer are still paired. On Linux, also check `systemctl --user status unlatch`, and that its window names this phone. If not, link it again |
 | Open Unlatch on it | Open Unlatch on the Mac. If it is open, turn the **Mac's** Bluetooth off and on |
-| Link code needed | In the Mac's menu choose **Show Link Code…**, then scan it. On Linux, open Unlatch from your apps |
+| Link code needed | In the Mac's menu choose **Show Link Code…**, then scan it. On Linux, open Unlatch from your apps, and choose **Link a phone again…** if it shows no code |
 | Password needed | Save your Mac password in the app |
 | Bluetooth not allowed | Tap the card and allow it. Android calls it Nearby devices |
 | Almost ready | Setup is not finished. Tap the card to go on |
@@ -37,7 +37,8 @@ Shown at the top of the phone app until the next try, and as a notification.
 
 | Message | What to do |
 |---|---|
-| Your computer has a different code | Compare it with **Show Link Code…** in the Mac's menu, or the one in the Unlatch window on Linux |
+| Your computer has a different code | Compare it with **Show Link Code…** in the Mac's menu |
+| Your computer refused this code | Linux takes each code once, for 10 minutes, while its window is open and the screen is not locked. Use the one it shows now |
 | This phone could not save the code | Linux needs a fingerprint enrolled on the phone |
 | Your computer did not answer | Open Unlatch on the Mac and keep it near. With version 1.2.0 or older on the Mac, also close the window with the code. You can use the code without checking it: a wrong one shows up at the first unlock |
 

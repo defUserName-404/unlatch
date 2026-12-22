@@ -24,7 +24,7 @@ Debug builds of the phone app can be inspected and allow screenshots. **Never us
 ```sh
 (cd android && ./gradlew :app:testReleaseUnitTest :app:lintRelease)
 (cd mac && swift test)
-python3 linux/tests/test_core.py
+python3 -m unittest discover -s linux/tests
 ```
 
 | Tested automatically | Needs real devices |

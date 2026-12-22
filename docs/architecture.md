@@ -76,7 +76,8 @@ Everything runs on the main thread, except unpacking and checking an update.
 |---|---|
 | `unlatch_core.py` | Messages, signatures, the rules for unlocking, the QR code. No D-Bus or Bluetooth, so all of it is tested |
 | `unlatch.py` | Bluetooth through BlueZ, the lock state through logind, and its state for the window |
-| `unlatch_window.py` | The window: link code, state, a new code. A process of its own, which the service does not need |
+| `unlatch_p256.py` | Checks the phone's signature. Python cannot do that by itself, and so nothing has to be installed |
+| `unlatch_window.py` | The window: links or removes a phone, and shows the state. A process of its own, which the service does not need |
 | `unlatch.service` | Starts it with the desktop, as the user |
 | `com.defusername.unlatch.desktop` | The entry among the apps |
 | `install.sh` | Installs into `~/.local`, or removes |
@@ -90,6 +91,7 @@ It uses the system's own Python its GObject package and GTK 4, and nothing else.
 - **The phone disconnects before unregistering its keyboard.** Doing both at once leaves Bluetooth stuck on the test phone.
 - **The Mac shows the link code in a window, not an alert.** An alert opened at launch holds back the main queue, so the Mac could not answer the phone while the code is on screen.
 - **The link code is in a file, not the keychain.** macOS ties a keychain item to one exact build of an app without an Apple team, so every update would break the link.
+- **Linux gets a public key, not a shared secret.** The code is on a screen that others may see, and it would be enough to unlock. So it only links a phone, once.
 - **Linux is not typed to.** Its lock screens open when logind says so, and the owner of a session may ask for that. So no password has to be on the phone, and any keyboard layout works.
 - **The first computer keeps its old names on the phone.** Android Keystore cannot rename a key, so `Computer.secret` gives the first one the names from when there was only one.
 - **The keyboard moves between Macs.** Android can be the keyboard of one computer at a time. It stays with the Mac used last, and starts to move when the fingerprint prompt for another one appears. `KeyboardMove` makes it leave the old Mac first, and `UnlockPolicy` lets the unlock wait up to 9 seconds for it. Not tried with two real Macs.
