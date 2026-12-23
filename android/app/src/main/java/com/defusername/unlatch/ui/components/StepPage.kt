@@ -57,7 +57,7 @@ fun StepPage(
                     Box(Modifier.weight(1f).height(5.dp).background(color, CircleShape))
                 }
             }
-            if (bar.onRemove != null) BarButton(R.drawable.ic_trash, "Remove this computer", bar.onRemove) else Spacer(Modifier.size(48.dp))
+            if (bar.onRemove != null) BarButton(R.drawable.ic_trash, "Remove this computer", bar.onRemove)
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             Column(
