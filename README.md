@@ -4,9 +4,11 @@
 
 Unlock your Mac or Linux computer with the fingerprint sensor on your Android phone.
 
+**Install:** [Mac](docs/install.md#mac) · [Linux](docs/install.md#linux) · [Android phone](docs/install.md#android-phone) · **Use:** [How to use](docs/usage.md) · **Help:** [Troubleshooting](docs/troubleshooting.md) · **Code:** [For developers](#for-developers)
+
 With your phone unlocked, in any app, swipe down and tap Unlatch, then touch the sensor. Your computer unlocks. If it is not connected, the app opens and says why.
 
-![Home with a locked Mac and a Linux computer, adding a computer, the page of a computer, and settings](docs/screens.png)
+![The Mac's link code window with its QR code, the phone scanning it, the Unlock computer tile in Quick Settings, and a locked Mac ready to unlock](docs/screens.png)
 
 > **Status: early.** It works on a Mac mini M4 (macOS 27) with a Redmi Note 11 Pro (Android 13), about 2.5 seconds from fingerprint to unlocked. Not tested yet: waking from sleep, a dark screen, long use. **Linux support is new, and has been tried on one computer.**
 
@@ -26,9 +28,7 @@ The phone unlocks only when all of these are true:
 - You tapped Unlatch and touched the sensor for this one unlock. Unlocking the phone does not count.
 - The computer then answers a signed challenge saying that it is locked.
 
-With several computers, tap **Add** on the home screen for each. A tap on a computer there shows it in the big card, and a tap on the card unlocks it. If more than one is locked, Unlatch starts with the Mac it is connected to, and **Another computer** shows the rest. One touch never unlocks more than one.
-
-Tap Unlatch in its notification, in the app, or in Quick Settings. The app offers to add the tile at the end of setup, and in **Settings**; before Android 13, edit your tiles and add **Unlock computer**.
+[How to use it](docs/usage.md) on the phone, the Mac and Linux, also with several computers.
 
 ## Security
 
@@ -42,11 +42,13 @@ After a restart, FileVault needs the password typed by hand. [More about securit
 
 ## Install
 
-Download the file for your computer and the one for your phone from the [latest release](https://github.com/defUserName-404/unlatch/releases/latest).
+The [install guide](docs/install.md) goes through it with pictures. Set up the computer first, then the phone.
 
-- **Mac** (macOS 14 or later, Apple silicon): unzip `Unlatch-mac.zip`, move Unlatch to your Applications folder and open it. Apple has not checked this app, so macOS blocks it the first time: go to System Settings > Privacy & Security and choose **Open Anyway**. Then turn on **Open at Login** in its menu.
-- **Linux** (GNOME, and probably KDE Plasma, with systemd): unpack `Unlatch-linux.tar.gz`, open a terminal in its folder and run `./install.sh`. It needs no root, and opens a small window with the link code. Later, find it in your apps, for example to link another phone or remove this one. It needs GTK 4, which GNOME already has. `./install.sh --remove` removes it.
-- **Phone** (Android 11 or later): open `Unlatch.apk` and allow your browser to install apps. Then open Unlatch, tap **Add a computer** and follow its steps. It checks the link code with your computer, and ends with a first try.
+| On | You need | Steps |
+|---|---|---|
+| Mac | macOS 14 or later, Apple silicon | [Install on a Mac](docs/install.md#mac) |
+| Linux | GNOME, and probably KDE Plasma, with systemd | [Install on Linux](docs/install.md#linux) |
+| Phone | Android 11 or later | [Install on the phone](docs/install.md#android-phone) |
 
 ## Updates
 
@@ -69,10 +71,20 @@ Before removing the phone app, turn off **Use Unlatch** in its **Settings**. Oth
 
 Something not working? The top of the phone app says what is wrong. See also [troubleshooting](docs/troubleshooting.md).
 
+## For developers
+
+```sh
+git clone https://github.com/defUserName-404/unlatch.git
+```
+
+Three apps in one repository: `android/` (Kotlin and Compose), `mac/` (Swift) and `linux/` (Python). [Start here](docs/development.md#start-here) to build and test them.
+
 ## Documentation
 
 | | |
 |---|---|
+| [Install](docs/install.md) | Set up the computer and the phone, step by step |
+| [How to use](docs/usage.md) | Unlock, and what each app offers |
 | [Architecture](docs/architecture.md) | The parts, how an unlock works, and why it is built this way |
 | [Protocol](docs/protocol.md) | What the two apps say to each other |
 | [Security](docs/security.md) | Where the secrets are, and the limits |

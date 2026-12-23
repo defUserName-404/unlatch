@@ -2,6 +2,8 @@
 
 Start with the card at the top of the phone app, and **Settings > Activity** for what happened recently. Tap **Problems** there to see only what went wrong.
 
+**Jump to:** [What the phone says](#what-the-phone-says) · [After a failed unlock](#messages-after-a-failed-unlock) · [When linking](#messages-when-linking) · [Linux](#linux) · [Other questions](#other-questions) · [Install guide](install.md)
+
 ## What the phone says
 
 | Status | What to do |
