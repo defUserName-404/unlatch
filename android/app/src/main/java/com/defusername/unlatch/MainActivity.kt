@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity(), HomeActions, SettingsActions, DetailsA
                     Screen.ACTIVITY -> ActivityScreen(events, ::goBack)
                     Screen.DETAILS -> DetailsScreen(setup, shortState(setup, state), this, ::goBack)
                     Screen.KIND -> KindScreen(bar(), ::onKindChosen)
-                    Screen.INSTALL -> InstallScreen(bar(), kind, downloadPage.removePrefix("https://"), ::shareDownloadPage, ::onInstalled)
+                    Screen.INSTALL -> InstallScreen(bar(), kind, downloadPage.removePrefix("https://"), ::openDownloadPage, ::shareDownloadPage, ::onInstalled)
                     Screen.COMPUTER -> ComputerScreen(bar(), setup.platform, setup.bluetoothAllowed, ::pairedComputers, ::allowBluetooth, ::onComputerChosen, ::makeVisible)
                     Screen.SCAN -> ScanScreen(bar(), setup.platform, ::onCodeScanned) { show(Screen.CODE) }
                     Screen.CODE -> CodeScreen(bar(), setup.platform, scanned, linkTest, ::onCodeEntered, ::saveUnchecked, ::scanCode)
@@ -315,6 +315,11 @@ class MainActivity : ComponentActivity(), HomeActions, SettingsActions, DetailsA
     }
 
     private val downloadPage = BuildConfig.UPDATE_URL.removeSuffix("/download")
+
+    private fun openDownloadPage() {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadPage))) }
+            .onFailure { toast("No browser to open it with.") }
+    }
 
     private fun shareDownloadPage() = startActivity(
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, downloadPage), null),
