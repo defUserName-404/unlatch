@@ -1,5 +1,27 @@
 # Development
 
+**Jump to:** [Start here](#start-here) · [You need](#you-need) · [Build](#build) · [Test](#test) · [On a phone](#trying-a-build-on-a-phone) · [Logs](#logs) · [On Linux](#trying-it-on-linux) · [Where to change what](#where-to-change-what)
+
+## Start here
+
+```sh
+git clone https://github.com/defUserName-404/unlatch.git
+cd unlatch
+python3 -m unittest discover -s linux/tests
+```
+
+The last line needs nothing but Python and `openssl`, so it is a quick check that your copy works.
+
+| Folder | What is in it |
+|---|---|
+| `android/` | The phone app: Kotlin and Compose |
+| `mac/` | The menu bar app: Swift |
+| `linux/` | The service and its window: Python and GTK 4 |
+| `docs/` | These pages |
+| `scripts/release.sh` | Builds, signs and publishes a [release](releasing.md) |
+
+[architecture.md](architecture.md) says how the parts work together, and [protocol.md](protocol.md) what they say to each other.
+
 ## You need
 
 - macOS with Xcode's command line tools
