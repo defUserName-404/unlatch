@@ -91,3 +91,7 @@ Three apps in one repository: `android/` (Kotlin and Compose), `mac/` (Swift) an
 | [Development](docs/development.md) | Build, test and debug |
 | [Releasing](docs/releasing.md) | Make a release, signing keys, how updates work |
 | [Troubleshooting](docs/troubleshooting.md) | Status messages and fixes |
+
+## License
+
+[MIT](LICENSE)
