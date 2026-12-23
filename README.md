@@ -4,7 +4,7 @@
 
 Unlock your Mac or Linux computer with the fingerprint sensor on your Android phone.
 
-**Install:** [Mac](docs/install.md#mac) · [Linux](docs/install.md#linux) · [Android phone](docs/install.md#android-phone) · **Use:** [How to use](docs/usage.md) · **Help:** [Troubleshooting](docs/troubleshooting.md) · **Code:** [For developers](#for-developers)
+**Install:** [Mac](docs/install.md#mac) · [Linux](docs/install.md#linux) · [Android phone](docs/install.md#android-phone) · **Use:** [Set up](docs/usage.md#set-up) · [How to use](docs/usage.md) · **Help:** [Troubleshooting](docs/troubleshooting.md) · **Code:** [For developers](#for-developers)
 
 With your phone unlocked, in any app, swipe down and tap Unlatch, then touch the sensor. Your computer unlocks. If it is not connected, the app opens and says why.
 
@@ -42,7 +42,7 @@ After a restart, FileVault needs the password typed by hand. [More about securit
 
 ## Install
 
-The [install guide](docs/install.md) goes through it with pictures. Set up the computer first, then the phone.
+The [install guide](docs/install.md) covers downloading and installing, computer first. Then [set them up](docs/usage.md#set-up).
 
 | On | You need | Steps |
 |---|---|---|
@@ -83,8 +83,8 @@ Three apps in one repository: `android/` (Kotlin and Compose), `mac/` (Swift) an
 
 | | |
 |---|---|
-| [Install](docs/install.md) | Set up the computer and the phone, step by step |
-| [How to use](docs/usage.md) | Unlock, and what each app offers |
+| [Install](docs/install.md) | Download and install |
+| [How to use](docs/usage.md) | Set up, unlock, and what each app offers |
 | [Architecture](docs/architecture.md) | The parts, how an unlock works, and why it is built this way |
 | [Protocol](docs/protocol.md) | What the two apps say to each other |
 | [Security](docs/security.md) | Where the secrets are, and the limits |
