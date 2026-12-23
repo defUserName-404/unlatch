@@ -12,7 +12,9 @@ For after [installing](install.md).
 
 The computer unlocks. If it is not connected, the app opens and says why.
 
-<img src="img/phone-tile.png" width="240" alt="The Unlock computer tile in Quick Settings, showing that a computer is locked"> <img src="img/phone-locked.png" width="240" alt="The app with a locked Mac: Tap to unlock"> <img src="img/phone-unlocked.png" width="240" alt="The app after unlocking: Unlocked">
+<img src="img/phone-tile.png" width="240" alt="The Unlock computer tile in Quick Settings, showing that a computer is locked"> <img src="img/phone-locked.png" width="240" alt="The app with a locked Mac: Tap to unlock"> <img src="img/phone-prompt.png" width="240" alt="Drawing of the fingerprint prompt: Unlock Desk Mac"> <img src="img/phone-unlocked.png" width="240" alt="The app after unlocking: Unlocked">
+
+The fingerprint prompt is a drawing, because it could not be captured. It looks a little different on each phone.
 
 Unlocking your phone does not unlock the computer. Every unlock needs its own tap and fingerprint.
 
