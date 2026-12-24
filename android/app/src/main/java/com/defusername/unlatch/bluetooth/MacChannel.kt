@@ -33,7 +33,10 @@ class MacChannel(
     @Volatile private var socket: BluetoothSocket? = null
     @Volatile private var open = false
 
-    val isConnected get() = open
+    /** The computer has said something on this link. Until then it may be that nobody is there. */
+    @Volatile private var heard = false
+
+    val isConnected get() = open && heard
 
     fun start() {
         running = true
@@ -84,34 +87,46 @@ class MacChannel(
     }
 
     /**
+     * The computer speaks as soon as a link opens. macOS 27 can take a call without passing it to Unlatch: the link
+     * then stays open and silent for good, so it is dropped, and the next call looks the service up again.
+     *
      * Returns true if the helper said something, after that link has ended. Linux hangs up at once on a phone that is not
      * linked, and should not be called every few seconds then.
      */
     private fun callOnce(address: String): Boolean {
-        var answered = false
-        var spoke = false
+        var hangUp: Runnable? = null
+        heard = false
         try {
             // The "secure" kind: Android requires a paired device and an encrypted link.
             adapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(SERVICE).use {
                 socket = it
                 synchronized(CALLING) { it.connect() }
-                answered = true
                 open = true
-                handler.post { log(EventType.CONNECTION, "Unlatch on the computer connected"); onChange() }
-                it.inputStream.bufferedReader().forEachLine { line -> spoke = true; handler.post { onLine(line) } }
+                val giveUp = Runnable { if (!heard) close() }
+                hangUp = giveUp
+                handler.postDelayed(giveUp, GREETING_MS)
+                it.inputStream.bufferedReader().forEachLine { line ->
+                    if (!heard) {
+                        heard = true
+                        handler.post { log(EventType.CONNECTION, "Unlatch on the computer connected"); onChange() }
+                    }
+                    handler.post { onLine(line) }
+                }
             }
         } catch (_: IOException) {
             // The helper is not running, or the link dropped. The loop tries again.
         } finally {
+            hangUp?.let(handler::removeCallbacks)
             socket = null
             open = false
-            if (answered) handler.post { log(EventType.CONNECTION, "Unlatch on the computer disconnected"); onChange() }
+            if (heard) handler.post { log(EventType.CONNECTION, "Unlatch on the computer disconnected"); onChange() }
         }
-        return spoke
+        return heard
     }
 
     private companion object {
         const val RETRY_MIN_MS = 3_000L
+        const val GREETING_MS = 10_000L
         const val CALL_MAX_MS = 60_000L
         const val CALL_FAR_MAX_MS = 300_000L
 
