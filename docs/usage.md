@@ -44,7 +44,7 @@ The code in these pictures is made up. **Keep yours to yourself**, and do not po
 
 ### 5. Save the Mac password
 
-Only for a Mac. Type the password you log in with, then touch the sensor. It is saved encrypted on the phone, and only your fingerprint opens it. Linux needs no password.
+Only for a Mac. Type the password you log in with, type it again, then touch the sensor. It is saved encrypted on the phone, and only your fingerprint opens it. Linux needs no password.
 
 <img src="img/phone-password.png" width="240" alt="Your Mac password, saved with a fingerprint">
 

@@ -37,16 +37,27 @@ import com.defusername.unlatch.ui.components.StepPage
 @Composable
 fun PasswordScreen(bar: StepBar, onSave: (CharArray) -> Unit, onDelete: (() -> Unit)?) {
     val password = remember { TextFieldState() }
+    val retyped = remember { TextFieldState() }
     var shown by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     val canType = password.text.all(Keyboard::canType)
-    DisposableEffect(Unit) { onDispose { password.clearText() } }
+    // Compared as they are, without making Strings, which could not be wiped.
+    val matches = password.text.contentEquals(retyped.text)
+    // Not while the second one is still on the way to being right.
+    val differs = !password.text.startsWith(retyped.text)
+    val mode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped
+    DisposableEffect(Unit) {
+        onDispose {
+            password.clearText()
+            retyped.clearText()
+        }
+    }
     StepPage(
         bar, "Your Mac password", "The one you log in to your Mac with.", centered = false,
         foot = {
             if (onDelete != null) DeleteButton("Delete saved password") { asking = true }
-            MainButton("Save with fingerprint", password.text.isNotEmpty() && canType, R.drawable.ic_fingerprint) {
-                // Kept in the field, in case the fingerprint is cancelled. Leaving this screen clears it.
+            MainButton("Save with fingerprint", password.text.isNotEmpty() && canType && matches, R.drawable.ic_fingerprint) {
+                // Kept in the fields, in case the fingerprint is cancelled. Leaving this screen clears it.
                 onSave(CharArray(password.text.length) { password.text[it] })
             }
         },
@@ -55,7 +66,7 @@ fun PasswordScreen(bar: StepBar, onSave: (CharArray) -> Unit, onDelete: (() -> U
             password,
             Modifier.fillMaxWidth(),
             label = { Text("Mac password") },
-            textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+            textObfuscationMode = mode,
             trailingIcon = {
                 IconToggleButton(shown, { shown = it }) {
                     Icon(painterResource(R.drawable.ic_eye), contentDescription = "Show password")
@@ -63,6 +74,15 @@ fun PasswordScreen(bar: StepBar, onSave: (CharArray) -> Unit, onDelete: (() -> U
             },
             isError = !canType,
             supportingText = if (canType) null else { { Text("It has a character that is not on a US keyboard, so it cannot be typed.") } },
+            shape = RoundedCornerShape(24.dp),
+        )
+        OutlinedSecureTextField(
+            retyped,
+            Modifier.fillMaxWidth(),
+            label = { Text("Retype password") },
+            textObfuscationMode = mode,
+            isError = differs,
+            supportingText = if (differs) { { Text("The passwords don't match.") } } else null,
             shape = RoundedCornerShape(24.dp),
         )
         Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
