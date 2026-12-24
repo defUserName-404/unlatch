@@ -18,6 +18,14 @@ final class PhoneLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
     private var channel: IOBluetoothRFCOMMChannel?
     private var buffer = LineBuffer()
 
+    private static let phoneKey = "phoneAddress"
+    private static let restartsKey = "stuckRestarts"
+
+    private var stuck = StuckLink()
+    private var phone = UserDefaults.standard.string(forKey: PhoneLink.phoneKey).flatMap { IOBluetoothDevice(addressString: $0) }
+    private var restarts = UserDefaults.standard.data(forKey: PhoneLink.restartsKey)
+        .flatMap { try? JSONDecoder().decode(StuckLink.Restarts.self, from: $0) } ?? StuckLink.Restarts()
+
     private(set) var isOpen = false
     var onOpen: () -> Void = {}
     var onLine: (String) -> Void = { _ in }
@@ -35,6 +43,20 @@ final class PhoneLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
             return
         }
         if record == nil { startListening() }
+    }
+
+    /// Call regularly. True if macOS seems to keep the phone's calls, and the app should start again.
+    func isStuck() -> Bool {
+        let connected = record != nil && phone?.isConnected() == true
+        let now = ProcessInfo.processInfo.systemUptime
+        guard stuck.shouldRestart(phoneConnected: connected, linkOpen: isOpen, now: now, restarts: &restarts) else { return false }
+        saveRestarts()
+        log.notice("The phone is connected but has not called. Starting again")
+        return true
+    }
+
+    private func saveRestarts() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(restarts), forKey: Self.restartsKey)
     }
 
     func send(_ line: String) {
@@ -93,6 +115,10 @@ final class PhoneLink: NSObject, IOBluetoothRFCOMMChannelDelegate {
             new.close()
             return
         }
+        phone = new.getDevice()
+        UserDefaults.standard.set(phone?.addressString, forKey: Self.phoneKey)
+        restarts.phoneCalled()
+        saveRestarts()
         channel?.close() // Only one phone; the newest call replaces a dead one.
         channel = new
         buffer = LineBuffer()

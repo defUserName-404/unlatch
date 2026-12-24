@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func poll() {
         link.keepListening()
+        // Only an app can be opened again, not the bare program that `swift run` starts.
+        if Bundle.main.bundleURL.pathExtension == "app", link.isStuck() { relaunch(Bundle.main.bundleURL) }
         updater.checkIfDue()
         menu.refreshIcon()
         flow.reportState()
